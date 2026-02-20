@@ -7,8 +7,8 @@ This repository builds a coarse wavelength solution for SPIRou using one Hollow 
 Clone from GitHub:
 
 ```bash
-git clone https://github.com/eartigau/spip.git
-cd spip
+git clone https://github.com/eartigau/coarse_wavelength.git
+cd coarse_wavelength
 ```
 
 ## Requirements
@@ -20,8 +20,8 @@ Create and activate an environment (conda or pip):
 
 ```bash
 # Conda (recommended)
-conda create -n spip python=3.12 -y
-conda activate spip
+conda create -n coarse_wavelength python=3.12 -y
+conda activate coarse_wavelength
 pip install astropy numpy scipy matplotlib tqdm pandas PyYAML
 
 # Or plain pip (if you prefer)
