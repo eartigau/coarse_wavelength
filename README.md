@@ -68,12 +68,6 @@ Optional: set a custom output subfolder name (defaults to `spip_output`):
 python coarse_wavelength.py /path/to/night --output-name spip_output
 ```
 
-Quick catalog-only check (downloads the Uranium–Neon catalog if missing and exits):
-
-```bash
-SPIP_ONLY_DOWNLOAD=1 python coarse_wavelength.py /path/to/night
-```
-
 ## What Gets Written Where
 
 - Final products (in the night folder’s output subfolder, e.g., `/path/to/night/spip_output/`):
