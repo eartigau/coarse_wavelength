@@ -1,0 +1,14 @@
+*.csv
+*/*.csv
+*/*/*.csv
+*.pkl
+*/*.pkl
+*/*/*pkl
+*.fits
+*/*.fits
+*/*/*.fits
+*/.file_selection_token
+__pycache__/*
+*.tar
+spip_20jan2026/*
+*/*

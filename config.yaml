@@ -1,0 +1,78 @@
+iLocater:
+  # Data folder
+  DATA_FOLDER: "/Users/eartigau/spip/ilocater"              # Folder containing the data files
+  OUTPUT_FOLDER: "/Users/eartigau/spip/ilocater_output"                 # Subfolder to store intermediate and final results
+
+  # Cavity parameters
+  CAVITY0: 1.4903e7                # Initial guess for cavity length (in nm)
+  
+  # Wavelength domain
+  WAVE_DOMAIN: [960, 1320]         # First to last orders (nm)
+  N_ORDERS: 40                     # Number of spectral orders
+  WAVE_APPROX: 0.10                # Fractional range for approximate wavelength
+  
+  # HC line detection
+  NLINES: 100                       # Number of lines to use per order
+  hc_window_kms: 10                # Window size for HC lines (in km/s)
+  
+  # FP peak detection
+  FP_PEAK_STEP_POLY_DEG: 1         # Degree for robust_polyfit of FP peak step
+  FP_PEAK_POLY_DEG: 2              # Degree for robust_polyfit of FP peak count
+  FP_PEAK_KEEP_PERCENTILE: 90      # Percentile for FP peak amplitude threshold
+  FP_PEAK_KEEP_FACTOR: 0.2         # Factor for FP peak amplitude threshold
+  FP_PEAK_STEP_WINDOW: 1           # Step for polyfit in wave_guess/fp_pix
+  FP_POLY_DEG: 3                   # Degree for polyfit in wave_guess/fp_pix
+  
+  # FP cavity order search
+  FP_STEP_OFFS_RANGE: 20           # Range for integer offset search
+  FP_STEP_OFFS_STEP: 1             # Step for integer offset search
+  FP_STEP_MAD_BINS: 40             # Number of bins for histogram in mini
+  FP_STEP_MAD_RANGE: [-10, 10]     # Range for histogram in mini
+  FP_STEP_MAD_THRESHOLD: 2.0       # Threshold for mini selection
+  FP_STEP_VALID_MIN: 5             # Minimum number of valid points for fit
+  
+  # Polynomial fitting
+  WAVEDEGN: 5                      # Degree of polynomial for wavelength solution
+  CHEBY_FIT_DEG: 5                 # Degree for Chebyshev fit
+  ROBUST_POLYFIT_DEG: 7            # Degree for robust_polyfit on Chebyshev coeffs
+  ROBUST_POLYFIT_SIGMA: 5          # Sigma cut for robust_polyfit on Chebyshev coeffs
+
+
+spip:
+  # Data folder
+  DATA_FOLDER: "/Users/eartigau/spip/spip_20jan2026"              # Folder containing the data files
+  OUTPUT_FOLDER: "/Users/eartigau/spip/spip_20jan2026_output"                 # Subfolder to store intermediate and final results
+
+  # Cavity parameters
+  CAVITY0: 2.4004e7                # Initial guess for cavity length (in nm)
+  
+  # Wavelength domain
+  WAVE_DOMAIN: [950, 2450]         # First to last orders (nm)
+  N_ORDERS: 49                     # Number of spectral orders
+  WAVE_APPROX: 0.05                # Fractional range for approximate wavelength
+  
+  # HC line detection
+  NLINES: 50                       # Number of lines to use per order
+  hc_window_kms: 50                # Window size for HC lines (in km/s)
+  
+  # FP peak detection
+  FP_PEAK_STEP_POLY_DEG: 1         # Degree for robust_polyfit of FP peak step
+  FP_PEAK_POLY_DEG: 3              # Degree for robust_polyfit of FP peak count
+  FP_PEAK_KEEP_PERCENTILE: 90      # Percentile for FP peak amplitude threshold
+  FP_PEAK_KEEP_FACTOR: 0.3         # Factor for FP peak amplitude threshold
+  FP_PEAK_STEP_WINDOW: 5           # Step for polyfit in wave_guess/fp_pix
+  FP_POLY_DEG: 5                   # Degree for polyfit in wave_guess/fp_pix
+  
+  # FP cavity order search
+  FP_STEP_OFFS_RANGE: 20           # Range for integer offset search
+  FP_STEP_OFFS_STEP: 1             # Step for integer offset search
+  FP_STEP_MAD_BINS: 40             # Number of bins for histogram in mini
+  FP_STEP_MAD_RANGE: [-10, 10]     # Range for histogram in mini
+  FP_STEP_MAD_THRESHOLD: 2.0       # Threshold for mini selection
+  FP_STEP_VALID_MIN: 5             # Minimum number of valid points for fit
+  
+  # Polynomial fitting
+  WAVEDEGN: 5                      # Degree of polynomial for wavelength solution
+  CHEBY_FIT_DEG: 5                 # Degree for Chebyshev fit
+  ROBUST_POLYFIT_DEG: 7            # Degree for robust_polyfit on Chebyshev coeffs
+  ROBUST_POLYFIT_SIGMA: 5          # Sigma cut for robust_polyfit on Chebyshev coeffs
