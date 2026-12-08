@@ -9,7 +9,9 @@ Per fiber, ``<instrument>_<fiber>_wavesol.fits``:
   ``CAVnnn`` the cavity polynomial (see ``CAVL0``, ``CAVLS``).
 * ``ORDERS``: per order the status, the integer ``M`` (FP order of the comb's
   first peak is ``M``; along the comb ``m = M + SIGN * k``), the HC lines
-  matched and their scatter.
+  matched and their scatter, the echelle order number ``ECH_ORDER``, and
+  ``NB_MS``, the offset of the order's wavelengths from what its
+  neighbours predict (grating equation, m/s).
 * ``FP_LINES``: every FP peak (order, pixel, m, wavelength).
 * ``HC_LINES``: every HC line matched (order, pixel, catalog wavelength,
   residual in m/s).
@@ -86,6 +88,11 @@ def write_fiber(sol: Solver, path: str, meta: Dict) -> str:
     hdr["NORDSOL"] = (sm.get("n_orders", 0), "orders solved with HC confirmation")
     hdr["NHCLINE"] = (sm.get("n_lines", 0), "HC lines matched")
     hdr["HCRMS"] = (float(sm.get("rms", np.nan)), "robust rms of HC residuals (m/s)")
+    if sm.get("p_first"):
+        hdr["ECHORD0"] = (int(sm["p_first"]), "echelle order number of order 0")
+        hdr["ECHORDN"] = (int(sm["p_last"]), "echelle order number of the last order")
+        hdr["NBMED"] = (float(sm.get("grating_offset", np.nan)),
+                        "median |offset| of an order from its neighbours (m/s)")
 
     rows = []
     for od in sol.orders:
@@ -93,9 +100,11 @@ def write_fiber(sol: Solver, path: str, meta: Dict) -> str:
                      od.comb.n, od.hc.n, len(od.hc_res),
                      np.nan if not np.isfinite(od.rms) else od.rms,
                      np.nan if od.wave is None else float(np.nanmin(od.wave)),
-                     np.nan if od.wave is None else float(np.nanmax(od.wave)), od.note[:200]))
+                     np.nan if od.wave is None else float(np.nanmax(od.wave)),
+                     int(od.p), float(od.nb_v), float(od.cont), od.note[:200]))
     t_ord = Table(rows=rows, names=("ORDER", "STATUS", "M", "SOURCE", "N_FP", "N_HC",
-                                    "N_MATCH", "RMS_MS", "WAVE_MIN", "WAVE_MAX", "NOTE"))
+                                    "N_MATCH", "RMS_MS", "WAVE_MIN", "WAVE_MAX", "ECH_ORDER",
+                                    "NB_MS", "CONT", "NOTE"))
     fp_rows = [[], [], [], []]
     hc_rows = [[], [], [], [], []]
     for od in sol.orders:

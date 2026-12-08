@@ -237,8 +237,9 @@ def find_fp_peaks(sp: np.ndarray, kdeg: int = 5) -> FPComb:
     order = np.argsort(x)
     x, fw, amp = x[order], fw[order], amp[order]
 
-    # local period P(x), then remove extra peaks that break the count
-    for _ in range(50):
+    # local period P(x), then remove extra peaks that break the count (one at
+    # a time; noise where the FP fades out can give many)
+    for _ in range(len(x)):
         if len(x) < 10:
             empty.note = "fewer than 10 FP peaks after cleaning"
             return empty
@@ -262,6 +263,34 @@ def find_fp_peaks(sp: np.ndarray, kdeg: int = 5) -> FPComb:
         x = np.delete(x, drop)
         fw = np.delete(fw, drop)
         amp = np.delete(amp, drop)
+    else:
+        empty.note = "comb spacing irregular"
+        return empty
+    # runs of consecutive peaks (steps of at most 2 periods): where the FP
+    # fades out (water bands), noise peaks pass the spacing test by chance,
+    # but one by one; real peaks come in runs. Then the steps between the
+    # runs kept, counted again; a step whose count is unsure splits the comb
+    # and the larger part is kept (the neighbouring orders carry the comb
+    # over the rest, solver step 7)
+    brk = np.where(n > 2)[0]
+    keep = np.zeros(len(x), bool)
+    for a, b in zip(np.r_[0, brk + 1], np.r_[brk, len(x) - 1]):
+        if b - a + 1 >= 5:
+            keep[a:b + 1] = True
+    x, fw, amp = x[keep], fw[keep], amp[keep]
+    while True:
+        if len(x) < 10:
+            empty.note = "fewer than 10 FP peaks in runs"
+            return empty
+        d = np.diff(x)
+        r = d / np.polyval(pfit, 0.5 * (x[1:] + x[:-1]))
+        n = np.round(r).astype(int)
+        unsure = np.where((np.abs(r - n) > 0.3) | (n < 1))[0]
+        if not len(unsure):
+            break
+        j = unsure[0]
+        sl = slice(0, j + 1) if j + 1 >= len(x) - j - 1 else slice(j + 1, None)
+        x, fw, amp = x[sl], fw[sl], amp[sl]
     k = np.concatenate([[0], np.cumsum(n)])
 
     # smooth model k(x); reject peaks that do not follow it

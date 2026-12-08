@@ -187,14 +187,14 @@ function drawDlam() {
 function drawOrders() {
   const r = UI.result;
   if (!r) { $('orders').innerHTML = ''; return; }
-  let html = '<tr><th></th><th class="num">ord</th><th class="num">M</th><th>source</th><th class="num">&lambda; min</th><th class="num">&lambda; max</th><th class="num">FP</th><th class="num">HC</th><th class="num">match</th><th class="num">rms</th><th class="num">z</th><th>note</th></tr>';
+  let html = '<tr><th></th><th class="num">ord</th><th class="num" title="echelle order number">p</th><th class="num">M</th><th>source</th><th class="num">&lambda; min</th><th class="num">&lambda; max</th><th class="num">FP</th><th class="num">HC</th><th class="num">match</th><th class="num">rms</th><th class="num" title="offset from what the neighbouring orders predict (m/s)">nb</th><th class="num">z</th><th>note</th></tr>';
   for (const o of r.orders) {
     html += `<tr data-o="${o.o}" class="${o.o === UI.order ? 'sel' : ''}">
-      <td><span class="stat st-${o.status}" title="${o.status}"></span></td><td class="num">${o.o}</td>
+      <td><span class="stat st-${o.status}" title="${o.status}"></span></td><td class="num">${o.o}</td><td class="num">${o.p ?? ''}</td>
       <td class="num ${o.forced ? 'forced' : ''}">${o.M ?? ''}</td><td>${esc(o.source)}</td>
       <td class="num">${fmt(o.lam_min, 2)}</td><td class="num">${fmt(o.lam_max, 2)}</td>
       <td class="num">${o.nfp}</td><td class="num">${o.nhc}</td><td class="num">${o.nmatch}</td>
-      <td class="num">${fmt(o.rms, 0)}</td><td class="num">${fmt(o.z, 1)}</td><td class="note" title="${esc(o.note)}">${esc(o.note)}</td></tr>`;
+      <td class="num">${fmt(o.rms, 0)}</td><td class="num ${Number.isFinite(o.nb) && Math.abs(o.nb) > 300 ? 'far' : ''}">${fmt(o.nb, 0)}</td><td class="num">${fmt(o.z, 1)}</td><td class="note" title="${esc(o.note)}">${esc(o.note)}</td></tr>`;
   }
   $('orders').innerHTML = html;
   for (const tr of $('orders').querySelectorAll('tr[data-o]')) tr.onclick = () => selectOrder(parseInt(tr.dataset.o, 10));
@@ -362,6 +362,12 @@ function checks() {
     }).map((st) => st.o);
     out.push(bad.length ? { lv: 'bad', card: 'c_int', order: bad[0], text: `integer step off near order ${bad.slice(0, 4).join(', ')}` }
       : { lv: 'ok', card: 'c_int', text: 'integer steps smooth' });
+  }
+  // continuity: each order against what its neighbours predict (grating equation)
+  if (Number.isFinite(sm.grating_offset)) {
+    const far = r.orders.filter((o) => Number.isFinite(o.nb) && Math.abs(o.nb) > 300).map((o) => o.o);
+    out.push(far.length ? { lv: 'warn', card: 'c_orders', order: far[0], text: `order${far.length > 1 ? 's' : ''} ${far.slice(0, 4).join(', ')} off their neighbours (nb > 300 m/s)` }
+      : { lv: 'ok', card: 'c_orders', text: `orders agree with their neighbours (${sm.grating_offset.toFixed(0)} m/s)` });
   }
   // orders worth a look: much larger scatter than the others, or disagreeing candidates
   const rmss = r.orders.filter((o) => o.status === 'solved' && Number.isFinite(o.rms)).map((o) => o.rms).sort((a, b) => a - b);

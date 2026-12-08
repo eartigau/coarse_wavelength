@@ -40,6 +40,13 @@ So the FP fixes the whole shape of the dispersion of an order and only
    the linear term of ``D(lambda)`` (Bauer et al. 2015, A&A 581, A117): the
    integer offset kept is the one with the flattest ``D(lambda)``, which
    leaves the wavelengths unchanged.
+7. ``continuity``: by the grating equation, ``lambda(x, o) * p_o`` is smooth
+   across orders at a fixed pixel (``p`` the echelle order number), and so
+   is the FP order ``m(x, o)``. Each order is predicted from its neighbours
+   (to ~0.001 FP order, ~10 m/s on the test instruments): this corrects
+   wrong integers, gives orders without HC lines their integer, and extends
+   combs that cover only part of an order (water bands); ``grating_check``
+   then reports how far each order's wavelengths are from its neighbours'.
 """
 from __future__ import annotations
 
@@ -47,7 +54,7 @@ import multiprocessing
 import os
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -58,6 +65,7 @@ from .features import FPComb, HCLines, find_fp_peaks, find_hc_lines, robust_poly
 from .log import log
 
 C_MS = constants.c.value
+
 
 
 def velocity(ratio):
@@ -90,6 +98,7 @@ class Settings:
     narrow_window: float = 2e-3       # +- relative window on D, first narrow pass
     narrow_window2: float = 4e-4      # +- relative window on D, second narrow pass
     fill: bool = True                 # unsolved orders: integer from the trend, flagged "filled"
+    ref_deg: int = 3                  # other fibers: degree of their correction to the reference cavity
     excluded: Tuple[int, ...] = ()    # orders left out by the user
     forced_m: Dict[int, int] = field(default_factory=dict)  # user's M_o
     cavity_override: Optional[float] = None  # user's choice of D (nm) for step 4
@@ -128,6 +137,13 @@ class OrderState:
     hc_amp: np.ndarray = field(default_factory=lambda: np.zeros(0))
     rms: float = np.nan
     cheb: Optional[np.ndarray] = None
+    # continuity with the neighbouring orders (step 7)
+    hc_all: Optional[HCLines] = None  # every HC line, also those beyond the comb
+    extended: Optional[Tuple[float, float, float, float]] = None  # comb (lo, hi) and kappa's new range
+    cont: float = np.nan              # neighbours' FP order minus this order's (FP orders)
+    cont_bad: bool = False            # comb does not follow the neighbours
+    p: int = 0                        # echelle order number (grating equation)
+    nb_v: float = np.nan              # neighbours' wavelengths against this order's (m/s)
 
     @property
     def usable(self) -> bool:
@@ -247,6 +263,9 @@ class Solver:
         self.D0: float = np.nan              # cavity from the probes (nm)
         self.D1: float = np.nan              # cavity from the narrow pass (nm)
         self.ref_label: str = ""             # fiber whose cavity started this one
+        self.ref_cav = None                  # that fiber's cavity (fit, scale)
+        self.cont_noise: float = np.nan      # continuity: FP order scatter between orders
+        self.cont_ran: bool = False          # the continuity check could run
         self.sign_vote: float = 1.0          # fraction of orders agreeing on the sign
         self.sign_check: Optional[dict] = None
         self.cav_fit: Optional[np.ndarray] = None   # D(lambda), polyval in x=(lam-l0)/ls
@@ -282,6 +301,15 @@ class Solver:
             od = OrderState(o=o, comb=comb, hc=hc,
                             lam_prior=st.lam_prior(o, self.norders))
             if comb.ok and hc.n:
+                # HC lines beyond the comb would get an extrapolated kappa
+                # (water bands kill the FP over part of an order): kept aside,
+                # used once the comb is extended from the neighbours (step 7)
+                per = float(np.median(np.diff(comb.x) / np.diff(comb.k)))
+                inside = (hc.x >= comb.x.min() - per) & (hc.x <= comb.x.max() + per)
+                if not inside.all():
+                    od.hc_all = hc
+                    hc = od.hc = replace(hc, x=hc.x[inside], amp=hc.amp[inside],
+                                         fwhm=hc.fwhm[inside], snr=hc.snr[inside])
                 od.kappa = comb.kappa(hc.x)
                 fk = hc.fwhm * comb.dkdx(hc.x)
                 od.fwhm_k = float(np.nanmedian(fk[fk > 0])) if np.any(fk > 0) else np.nan
@@ -862,7 +890,14 @@ class Solver:
     def _collect(self, solved: List[OrderState], tol: float):
         lam_all, D_all, o_all = [], [], []
         for od in solved:
-            idx, cat, dln = self.match(od, od.M, self.cavity, None, tol)
+            # the order's own offset from the curve first (wide tolerance): at
+            # the ends of the range, where the polynomial is least held, an
+            # offset of a fraction of a line width would leave most of the
+            # order's lines out of the fit that could correct it
+            idx, cat, dln = self.match(od, od.M, self.cavity, None, 3.0)
+            shift = float(np.median(dln)) if len(idx) >= 5 else 0.0
+            Dfun = (lambda lam, f=np.exp(-shift): self.cavity(lam) * f)
+            idx, cat, dln = self.match(od, od.M, Dfun, None, tol)
             m = od.M + self.s * od.kappa[idx]
             lam_all.append(cat)
             D_all.append(m * cat)
@@ -875,6 +910,18 @@ class Solver:
         st = self.settings
         l0, ls = self.cav_scale
         x = (lam - l0) / ls
+        if self.ref_cav is not None:
+            # one etalon feeds every fiber: the reference fiber's curve times a
+            # low-order correction of this fiber's own (drift between the
+            # exposures, and the reference's own noise), so that where this
+            # fiber has few lines (ends of the range) the curve stays the
+            # reference's instead of wandering
+            ref_fit = self.ref_cav[0]
+            c, keep = robust_polyfit(x, D / np.polyval(ref_fit, x) - 1, st.ref_deg, nsig=4)
+            c = np.array(c, float)
+            c[-1] += 1.0
+            fit = np.polymul(ref_fit, c)
+            return fit, keep, len(fit) - 1
         nord = len(np.unique(orders))
         dmax = int(max(0, min(12, nord // 3, nord - 1)))
         if st.cavity_deg > 0:
@@ -900,12 +947,17 @@ class Solver:
         pts = np.array([(od.lam_ref, od.lam_ref * (od.M + self.s * od.kref)) for od in solved])
         lam_min = min(od.lam_prior for od in self.orders) * (1 - st.wave_tol)
         lam_max = max(od.lam_prior for od in self.orders) * (1 + st.wave_tol)
-        l0 = 0.5 * (pts[:, 0].min() + pts[:, 0].max())
-        ls = max(0.5 * (pts[:, 0].max() - pts[:, 0].min()), 1.0)
-        self.cav_scale = (float(l0), float(ls))
-        deg0 = int(min(2, max(0, len(solved) - 1)))
-        self.cav_fit = np.polyfit((pts[:, 0] - l0) / ls, pts[:, 1], deg0)
-        deg = deg0
+        if self.ref_cav is not None:
+            # same etalon as the reference fiber: start from its curve
+            self.cav_fit, self.cav_scale = self.ref_cav[0].copy(), self.ref_cav[1]
+            l0, ls = self.cav_scale
+        else:
+            l0 = 0.5 * (pts[:, 0].min() + pts[:, 0].max())
+            ls = max(0.5 * (pts[:, 0].max() - pts[:, 0].min()), 1.0)
+            self.cav_scale = (float(l0), float(ls))
+            deg0 = int(min(2, max(0, len(solved) - 1)))
+            self.cav_fit = np.polyfit((pts[:, 0] - l0) / ls, pts[:, 1], deg0)
+        deg = len(self.cav_fit) - 1
         for it in range(niter + 1):
             if it > 0 and len(solved) >= 4:
                 self._verify(solved, rescue=(it == niter))
@@ -921,13 +973,23 @@ class Solver:
                     resid = np.median(D_all[sel] - self.cavity(lam_all[sel]))
                     od.lam_ref = float((self.cavity(od.lam_ref) + resid) / m_ref)
                     od.rung = float(resid / od.lam_ref)
+        # continuity with the neighbouring orders: wrong integers corrected,
+        # orders without HC confirmation filled, partial combs extended (their
+        # HC lines beyond the comb join in); then the cavity once more
+        self.continuity()
+        # orders filled by continuity have a sure integer: their HC lines,
+        # however few, hold the cavity where the others do not reach
+        solved = [od for od in self.orders if od.status in ("solved", "filled")]
+        lam_all, D_all, o_all = self._collect(solved, 1.0)
+        self.cav_fit, keep, deg = self._fit_cavity(lam_all, D_all, o_all)
         # global integer offset: the flattest D(lambda) (wavelengths unchanged);
         # a fiber started from another's cavity keeps that fiber's convention
         slope = np.polyfit(lam_all - l0, D_all, 1)[0]
         delta = 0 if self.ref_label else -int(round(slope))
         if delta != 0:
-            for od in solved:
-                od.M += delta
+            for od in self.orders:
+                if od.M is not None:
+                    od.M += delta
             for od in self.orders:
                 # stored searches follow the new numbering, wavelengths kept:
                 # M -> M + delta and D -> D (M + delta) / M
@@ -957,21 +1019,21 @@ class Solver:
             "value")
         self.fill_unsolved()
         self.solve_orders()
+        self.grating_check()
         self.timing["fit"] = time.time() - t0
 
     def fill_unsolved(self) -> None:
-        """Orders with an FP comb but no HC confirmation get the integer the
-        trend of the solved orders predicts (flagged ``filled``): the FP then
-        gives their wavelengths, which hold if the trend does."""
-        for od in self.orders:
-            if od.status == "filled":
-                od.status, od.M = "failed", None
-        if not self.settings.fill:
+        """Fallback for when the continuity step could not run (too few
+        solved orders, or an instrument whose orders do not follow each
+        other): orders with an FP comb but no HC confirmation get the integer
+        the trend of the solved orders predicts at one pixel (``filled``).
+        Once continuity has run, an order it could not reach stays failed."""
+        if not self.settings.fill or self.cont_ran:
             return
         solved = [od for od in self.orders if od.status == "solved"]
         filled = []
         for od in self.orders:
-            if od.status == "failed" and od.comb.ok:
+            if od.status == "failed" and od.comb.ok and not od.cont_bad:
                 M = self._trend_M(od, solved)
                 if M is None:
                     continue
@@ -1023,12 +1085,21 @@ class Solver:
             if od.status not in ("solved", "filled"):
                 continue
             m = od.M + self.s * od.comb.k
-            lam = self.cavity(np.full(len(m), od.lam_ref)) / m
+            xfit = od.comb.x
+            if od.extended is not None:
+                # beyond the comb: kappa(x) extended from the neighbours
+                lo, hi, a, b = od.extended
+                xg = np.arange(np.ceil(a), b + 1, 8.0)
+                xg = xg[(xg < lo) | (xg > hi)]
+                xfit = np.concatenate([xfit, xg])
+                m = np.concatenate([m, od.M + self.s * od.comb.kappa(xg)])
+            lam0 = od.lam_ref if np.isfinite(od.lam_ref) else od.lam_prior
+            lam = self.cavity(np.full(len(m), lam0)) / m
             for _ in range(4):
                 lam = self.cavity(lam) / m
-            od.fp_wave = lam
+            od.fp_wave = lam[:od.comb.n]
             dom = (0, self.npix - 1)
-            xc = 2 * (od.comb.x - dom[0]) / (dom[1] - dom[0]) - 1
+            xc = 2 * (xfit - dom[0]) / (dom[1] - dom[0]) - 1
             deg = int(min(st.wave_deg, max(1, len(xc) // 4)))
             keep = np.ones(len(xc), bool)
             for _ in range(3):
@@ -1069,6 +1140,270 @@ class Solver:
                                 median=float(np.median(v)),
                                 D_ref=float(self.cavity(self.cav_scale[0])),
                                 lam_ref=float(self.cav_scale[0]))
+
+    # -- step 7: continuity across orders (grating equation) -------------------------------
+    #
+    # By the grating equation, lambda(x, o) * p_o is smooth across orders at a
+    # fixed pixel x (p the echelle order number), and so is the FP order
+    # m(x, o) = D / lambda = M_o + s kappa_o(x). On the four test instruments
+    # an order's m(x) is predicted from its neighbours to about 0.001 FP
+    # order, its wavelengths to about 10 m/s: far tighter than one integer
+    # (an FP order, ~20 km/s) and than one order's own HC lines.
+
+    def _xgrid(self) -> np.ndarray:
+        # every 16 pixels or so: short combs (a few hundred pixels in water
+        # bands) still get enough points
+        return np.linspace(0.0, self.npix - 1.0, int(self.npix // 16) + 1)
+
+    def _m_map(self, xs: np.ndarray) -> np.ndarray:
+        """m(x) = M + s kappa(x) of every order with an integer, on the grid
+        ``xs``, where the order's own comb reaches (NaN elsewhere)."""
+        mm = np.full((self.norders, len(xs)), np.nan)
+        for od in self.orders:
+            if od.M is None or not od.comb.ok or od.status not in ("solved", "filled"):
+                continue
+            sel = (xs >= od.comb.x.min()) & (xs <= od.comb.x.max())
+            mm[od.o, sel] = od.M + self.s * od.comb.kappa(xs[sel])
+        return mm
+
+    @staticmethod
+    def _predict(Y: np.ndarray, pool: List[int], t: int, W: int = 6, deg: int = 3) -> np.ndarray:
+        """Row ``t`` of ``Y`` (orders x grid) from the rows of ``pool`` within
+        ``W`` orders: at each column a polynomial across orders, evaluated at
+        ``t``. NaN where fewer than 4 orders reach, or where ``t`` would be
+        extrapolated by more than 2 orders."""
+        nx = Y.shape[1]
+        out = np.full(nx, np.nan)
+        nb = np.array([q for q in pool if q != t and abs(q - t) <= W], int)
+        if len(nb) < 4:
+            return out
+        Yn = Y[nb]
+        okm = np.isfinite(Yn)
+        groups: Dict[bytes, List[int]] = {}
+        for i in range(nx):
+            groups.setdefault(okm[:, i].tobytes(), []).append(i)
+        for cols in groups.values():
+            ok = okm[:, cols[0]]
+            q = nb[ok]
+            if len(q) < 4:
+                continue
+            both = q.min() < t < q.max()
+            if not both and np.min(np.abs(q - t)) > 2:
+                continue
+            d = min(deg if both else 2, len(q) - 2)
+            c = np.polyfit(q - t, Yn[np.ix_(ok, cols)], d)
+            out[cols] = c[-1]
+        return out
+
+    def _lam_at(self, od: OrderState, kap: float) -> float:
+        m = od.M + self.s * kap
+        lam = float(self.cavity(od.lam_prior)) / m
+        for _ in range(4):
+            lam = float(self.cavity(lam)) / m
+        return lam
+
+    def continuity(self) -> bool:
+        """Every order's FP order m(x) against what its neighbours predict.
+
+        The solved orders that agree with each other (within 0.25 FP order,
+        worst dropped first) form the reference. An order off by a whole
+        number has a wrong integer and is corrected; an order with an FP
+        comb but no HC confirmation gets its integer this way (``filled``);
+        a comb that does not follow the neighbours at all is flagged. Combs
+        that cover only part of their order are then extended over the rest
+        of it. Returns whether an integer changed."""
+        st = self.settings
+        for od in self.orders:
+            od.cont, od.cont_bad = np.nan, False
+        self.cont_noise = np.nan
+        self.cont_ran = False
+        xs = self._xgrid()
+        mm = self._m_map(xs)
+        clean = sorted(od.o for od in self.orders
+                       if od.status == "solved" and np.isfinite(mm[od.o]).any())
+        if len(clean) < 6:
+            return False
+        score: Dict[int, float] = {}
+        while True:
+            score, signed = {}, {}
+            for t in clean:
+                r = self._predict(mm, clean, t) - mm[t]
+                r = r[np.isfinite(r)]
+                if len(r) >= 3:
+                    score[t] = float(np.median(np.abs(r)))
+                    signed[t] = float(np.median(r))
+            if not score:
+                return False
+            worst = max(score, key=score.get)
+            if score[worst] < 0.25 or len(clean) <= 6:
+                break
+            clean.remove(worst)
+        noise = float(np.median(list(score.values())))
+        self.cont_noise = noise
+        if noise > 0.05:
+            log(f"[{self.label}] the FP orders of neighbouring orders do not follow a smooth "
+                f"curve (scatter {noise:.3f} FP order): no continuity check", "warn")
+            return False
+        self.cont_ran = True
+        for t, v in signed.items():
+            self.orders[t].cont = v
+        log(f"[{self.label}] continuity: an order's FP order is predicted by its neighbours "
+            f"to {noise:.4f} (median; a wrong integer is off by 1)", "value")
+        changed = False
+        moved, filled, bad = [], [], []
+        for od in self.orders:
+            if od.o in clean or od.status == "excluded" or not od.comb.ok:
+                continue
+            pred = self._predict(mm, clean, od.o, W=8)
+            sel = np.isfinite(pred) & (xs >= od.comb.x.min()) & (xs <= od.comb.x.max())
+            if sel.sum() < 3:
+                continue
+            Mx = pred[sel] - self.s * od.comb.kappa(xs[sel])   # integer implied at each x
+            Mc = float(np.median(Mx))
+            Mn = int(round(Mc))
+            spread = float(np.percentile(np.abs(Mx - Mc), 90))
+            if abs(Mc - Mn) > 0.15 or spread > 0.15:
+                od.cont_bad = True
+                od.note = (f"FP comb does not follow the neighbours (off by {Mc - Mn:+.2f}, "
+                           f"spread {spread:.2f} FP order)")
+                bad.append(od.o)
+                continue
+            od.cont = Mc - Mn
+            if od.o in st.forced_m:
+                if Mn != od.M:
+                    od.note = f"the neighbours' FP orders give M = {Mn}"
+                continue
+            if od.status == "solved" and od.M is not None:
+                if Mn == od.M:
+                    continue
+                n_old = self.score_m(od, od.M, self.cavity)
+                n_new = self.score_m(od, Mn, self.cavity)
+                od.note = (f"moved from M = {od.M} by continuity with the neighbours "
+                           f"({n_old} -> {n_new} HC lines)")
+                od.M = Mn
+                od.source = (od.source + "+continuity").lstrip("+")
+                if n_new < 5:
+                    od.status = "filled"
+                moved.append(od.o)
+            elif od.status == "failed" and st.fill:
+                od.M, od.status, od.source = Mn, "filled", "continuity"
+                od.note = "no HC confirmation: integer from the neighbours' FP orders"
+                filled.append(od.o)
+            else:
+                continue
+            changed = True
+            od.lam_ref = self._lam_at(od, od.kref) if np.isfinite(od.kref) else od.lam_prior
+        if moved:
+            log(f"[{self.label}] orders {moved}: integer corrected by continuity with the "
+                f"neighbouring orders", "warn")
+        if filled:
+            log(f"[{self.label}] orders {filled}: integer from the neighbours' FP orders "
+                f"(no HC confirmation)", "info")
+        if bad:
+            log(f"[{self.label}] orders {bad}: FP comb does not follow the neighbours", "warn")
+        self._extend(mm, clean)
+        return changed
+
+    def _extend(self, mm: np.ndarray, clean: List[int]) -> None:
+        """Orders whose comb covers part of the order (water bands, faint
+        ends): kappa(x) beyond the comb from the neighbours' FP orders, so
+        that the whole order gets wavelengths and its HC lines there a
+        kappa."""
+        xs = self._xgrid()
+        done = []
+        for od in self.orders:
+            if od.M is None or od.status not in ("solved", "filled") or not od.comb.ok:
+                continue
+            lo, hi = float(od.comb.x.min()), float(od.comb.x.max())
+            per = float(np.median(np.diff(od.comb.x) / np.diff(od.comb.k)))
+            out = (xs < lo - 2 * per) | (xs > hi + 2 * per)
+            if not out.any():
+                continue
+            pred = self._predict(mm, clean, od.o, W=8)
+            ins = np.isfinite(pred) & (xs >= lo) & (xs <= hi)
+            use = out & np.isfinite(pred)
+            if ins.sum() < 3 or not use.any():
+                continue
+            off = float(np.median(od.M + self.s * od.comb.kappa(xs[ins]) - pred[ins]))
+            if abs(off) > 0.15:
+                continue
+            x_all = np.concatenate([od.comb.x, xs[use]])
+            k_all = np.concatenate([od.comb.k.astype(float), self.s * (pred[use] + off - od.M)])
+            x0, xsc = od.comb.kscale
+            kfit = np.polyfit((x_all - x0) / xsc, k_all, 5)
+            r = od.comb.k - np.polyval(kfit, (od.comb.x - x0) / xsc)
+            if 1.4826 * np.median(np.abs(r)) > 0.02 or np.max(np.abs(r)) > 0.15:
+                continue
+            od.comb = replace(od.comb, kfit=kfit)
+            od.extended = (lo, hi, float(x_all.min()), float(x_all.max()))
+            if od.hc_all is not None and od.hc_all.n > od.hc.n:
+                od.hc = od.hc_all
+                od.kappa = od.comb.kappa(od.hc.x)
+            done.append(od.o)
+        if done:
+            log(f"[{self.label}] orders {done}: FP comb extended from the neighbours "
+                f"where it is too faint", "info")
+
+    def grating_check(self) -> None:
+        """Each order's wavelengths against those its neighbours predict
+        (``nb_v``, m/s): lambda(x, o) * p_o is smooth across orders, p being
+        the echelle order number, taken as the one that makes it smoothest.
+        Independent of the order's own HC lines."""
+        for od in self.orders:
+            od.p, od.nb_v = 0, np.nan
+        good = [od for od in self.orders if od.status == "solved" and od.wave is not None]
+        if len(good) < 6:
+            return
+        npix = self.npix
+        o = np.array([od.o for od in good], float)
+        lc = np.array([od.wave[npix // 2] for od in good])
+        d = -1 if np.polyfit(o, lc, 1)[0] > 0 else 1
+        p0min = self.norders if d < 0 else 1
+        best = None
+        for p0 in range(p0min, p0min + 2000):
+            g = lc * (p0 + d * o)
+            r = float(np.std(g / np.polyval(np.polyfit(o, g, 3), o) - 1))
+            if best is None or r < best[0]:
+                best = (r, p0)
+        p = best[1] + d * np.arange(self.norders)
+        xs = np.arange(16, npix - 16, 32)
+        G = np.full((self.norders, len(xs)), np.nan)
+        for od in self.orders:
+            if od.wave is not None and od.status in ("solved", "filled"):
+                G[od.o] = od.wave[xs] * p[od.o]
+
+        def offset(t, pool):
+            pr = self._predict(G, pool, t)
+            if not np.isfinite(pr).all():
+                return np.nan
+            return float(np.median(velocity(pr / G[t])))
+
+        clean = [od.o for od in good]
+        while len(clean) > 6:
+            v = {t: offset(t, clean) for t in clean}
+            v = {t: x for t, x in v.items() if np.isfinite(x)}
+            if not v:
+                break
+            w = max(v, key=lambda k: abs(v[k]))
+            if abs(v[w]) < 1000:
+                break
+            clean.remove(w)
+        for od in self.orders:
+            od.p = int(p[od.o])
+            if od.status in ("solved", "filled") and od.wave is not None:
+                od.nb_v = offset(od.o, clean)
+        vals = np.array([od.nb_v for od in good if np.isfinite(od.nb_v)])
+        if not len(vals):
+            return
+        med = float(np.median(np.abs(vals)))
+        self.summary.update(grating_offset=med, p_first=int(p[0]), p_last=int(p[-1]),
+                            cont_noise=getattr(self, "cont_noise", np.nan))
+        log(f"[{self.label}] grating equation: echelle orders {p[0]} to {p[-1]}; an order's "
+            f"wavelengths against its neighbours' prediction: median {med:.0f} m/s", "value")
+        far = [od.o for od in self.orders if np.isfinite(od.nb_v) and abs(od.nb_v) > 300]
+        if far:
+            log(f"[{self.label}] orders {far}: more than 300 m/s from what their neighbours "
+                f"predict", "warn")
 
     # -- the whole thing -----------------------------------------------------------------
 
@@ -1130,9 +1465,22 @@ class Solver:
         self.find_links()
         self.cav_fit = np.array(ref.cav_fit, float)
         self.cav_scale = tuple(ref.cav_scale)
+        self.ref_cav = (self.cav_fit.copy(), self.cav_scale)
         self.D0 = self.D1 = float(ref.cavity(ref.cav_scale[0]))
         self.ref_label = ref.label
-        live = [od for od in self.orders if od.status not in ("excluded", "failed") and od.usable]
+        self.assign_from_cavity()
+        self.fit()
+        log(f"[{self.label}] done in {time.time() - t0:.1f} s", "info")
+
+    def assign_from_cavity(self) -> None:
+        """Integers of every order with the reference fiber's cavity, pinned
+        order by order outward from the centre."""
+        t0 = time.time()
+        self.cav_fit, self.cav_scale = self.ref_cav[0].copy(), self.ref_cav[1]
+        for od in self.orders:
+            if od.status == "filled":
+                od.M, od.status = None, "failed"
+        live = [od for od in self.orders if od.status != "excluded" and od.usable]
         centre = self.norders // 2
         live.sort(key=lambda od: abs(od.o - centre))
         solved: List[OrderState] = []
@@ -1146,11 +1494,9 @@ class Solver:
             od.M, od.source, od.status = M, src + "+ref", "solved"
             od.lam_ref = D / (M + self.s * od.kref)
             solved.append(od)
-        log(f"[{self.label}] integers from the cavity of fiber {ref.label}: "
+        log(f"[{self.label}] integers from the cavity of fiber {self.ref_label}: "
             f"{len(solved)} orders", "info")
         self.timing["assign"] = time.time() - t0
-        self.fit()
-        log(f"[{self.label}] done in {time.time() - t0:.1f} s", "info")
 
     def rerun_from_cavity(self, D: Optional[float] = None) -> None:
         """After the user picks another cavity peak or changes an order."""
@@ -1161,5 +1507,10 @@ class Solver:
         self.fit()
 
     def rerun_assign(self) -> None:
-        self.assign()
+        """After the user changes an order (force, free, exclude, include)."""
+        if self.ref_label:
+            # started from another fiber's cavity: there was no narrow search
+            self.assign_from_cavity()
+        else:
+            self.assign()
         self.fit()

@@ -101,6 +101,7 @@ button.small { height: 17px; padding: 0 5px; font-size: 10px; }
 .orders .stat { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
 .orders td.note { max-width: 180px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 10px; }
 .orders .forced { color: var(--warn); font-weight: 600; }
+.orders .far { color: var(--warn); font-weight: 600; }
 .saved a { margin-right: 8px; }
 
 /* plots */

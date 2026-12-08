@@ -109,15 +109,23 @@
   <ul>
     <li><span class="dot solved"></span> <b>solved</b>: confirmed by its HC lines;</li>
     <li><span class="dot filled"></span> <b>filled</b>: too few HC lines to confirm it; its
-      wavelengths come from the FP and the trend of the neighbouring orders (fine in most cases,
-      but not checked by the lamp);</li>
+      integer comes from the FP orders of its neighbours (see <b>nb</b> below and
+      <a href="#h-how">how it works</a>), good to about a thousandth of an FP order, so its
+      wavelengths are usually as good as the others'; only the lamp does not check them;</li>
     <li><span class="dot failed"></span> <b>failed</b>: no solution (no FP comb or no lines);</li>
     <li><span class="dot excluded"></span> <b>excluded</b>: left out by you.</li>
   </ul>
-  <p>Columns: <b>M</b> the integer found, <b>source</b> how it was found, <b>&lambda; min/max</b>
-  its range, <b>FP</b> and <b>HC</b> the peaks and lines found, <b>match</b> the HC lines matched
-  to the line list, <b>rms</b> their scatter (m/s), <b>z</b> how clearly the order found itself
-  (above 5 is clear). <b>Click a row</b> to look at that order.</p>
+  <p>Columns: <b>p</b> the echelle order number, <b>M</b> the integer found, <b>source</b> how it
+  was found (<i>continuity</i>: from the neighbouring orders), <b>&lambda; min/max</b> its range,
+  <b>FP</b> and <b>HC</b> the peaks and lines found, <b>match</b> the HC lines matched to the line
+  list, <b>rms</b> their scatter (m/s), <b>nb</b> how far (m/s) the order's wavelengths sit from
+  what its neighbours predict, <b>z</b> how clearly the order found itself (above 5 is clear).
+  <b>Good:</b> nb within about &plusmn;100 m/s; it is shown in orange beyond 300 m/s.
+  <b>Click a row</b> to look at that order.</p>
+  <p class="small muted">nb does not use the order's own lamp lines: an echelle's wavelengths
+  change smoothly from one order to the next (grating equation), so an order is predicted
+  from its neighbours to about 10 m/s. The last orders are predicted from one side only:
+  there a few hundred m/s can be normal.</p>
 
   <h3>d. The order you clicked <a class="show" data-show="c_order">Show me</a></h3>
   <ul>
@@ -137,15 +145,17 @@
   <p>Top: the FP interference order at the centre of each order, a smooth decreasing line.
   Bottom: how much it changes from one order to the next (the number of FP peaks per echelle
   order). <b>Good:</b> a smooth curve. <b>Bad:</b> a point jumping by about &plusmn;1 off it:
-  an order with the wrong integer. Click a point to open its order.</p>
+  an order with the wrong integer. Click a point to open its order. (The program checks this
+  itself, along the whole order: an integer off by one from what the neighbours give is
+  corrected, and the log says so.)</p>
 
   <h3>f. HC residuals <a class="show" data-show="c_res">Show me</a></h3>
   <p>All matched lines of all orders (top) and the scatter of each order (bottom; orange bars
   are filled orders). Click a point or a bar to open the order.</p>
 
   <div class="callout ok"><b>A good solution, in short:</b> one sharp cavity peak; nearly all
-  orders solved (green); rms of a few tens to about 150 m/s; no order apart in the D(&lambda;)
-  residuals or in the integer steps.</div>
+  orders solved (green) or filled (orange); rms of a few tens to about 150 m/s; nb within about
+  &plusmn;100 m/s; no order apart in the D(&lambda;) residuals or in the integer steps.</div>
 </section>
 
 <section id="h-step5">
@@ -166,8 +176,14 @@
       <td>Open it and press <b>exclude</b>; <b>include</b> brings it back.</td></tr>
     <tr><td>Orders filled (orange)</td>
       <td>Usually orders with little light (for NIRPS, the one or two orders around 1.38 &micro;m
-      absorbed by water in the fibers). Their wavelengths come from the FP; nothing to do unless
-      the integer steps show them apart.</td></tr>
+      absorbed by water in the fibers). Their integers come from the neighbouring orders, and
+      where their FP fades out the FP of the neighbours carries on (the log lists these
+      orders); nothing to do unless their <b>nb</b> is large.</td></tr>
+    <tr><td>An order with a large <b>nb</b> (orange, beyond 300 m/s)</td>
+      <td>Its wavelengths are not where its neighbours put them. Open it: few or badly matched
+      lamp lines (large rms) mean its own solution is weak; a jump of about 20 km/s means a wrong
+      integer (try <b>M&minus;1</b>/<b>M+1</b>). On the first or last order, a few hundred m/s can
+      come from the prediction itself (one side only).</td></tr>
     <tr><td>Few orders solved, or none</td>
       <td>Check &lambda; first and &lambda; last (the centres of the first and last rows of the
       file, in nm); raise <b>tol</b> to 0.10; empty <b>R</b>; then Solve again. If the log warns
@@ -232,13 +248,18 @@
     <dt>overlap / link</dt><dd>adjacent orders that share some wavelengths: the same lamp lines
       appear in both, which ties their integers.</dd>
     <dt>ref fiber</dt><dd>the fiber solved first; the others start from its cavity.</dd>
-    <dt>filled</dt><dd>an order without enough lamp lines: its integer comes from the trend of
-      the other orders.</dd>
+    <dt>filled</dt><dd>an order without enough lamp lines: its integer comes from the FP orders
+      of its neighbours.</dd>
+    <dt>p</dt><dd>the echelle order number (the grating's), found as the one that makes the
+      wavelengths smoothest from order to order.</dd>
+    <dt>continuity, nb</dt><dd>an echelle's wavelengths at a given pixel change smoothly from one
+      order to the next, and so do the FP orders: each order is compared with what its
+      neighbours predict (nb, in m/s).</dd>
   </dl>
 </section>
 
 <section id="h-how">
-  <h2>How it works, in five lines</h2>
+  <h2>How it works, in six lines</h2>
   <ol>
     <li>In each order the FP peaks are counted: this fixes the shape of the wavelength scale of
       the order, up to two numbers (its integer M and the cavity D).</li>
@@ -249,6 +270,10 @@
       a wrong integer would move it by a whole FP period.</li>
     <li>All lamp lines then give the cavity D(&lambda;), which gives every FP peak its
       wavelength, and each order a smooth wavelength solution.</li>
+    <li>Each order is compared with its neighbours (at a given pixel, the FP order and the
+      wavelength change smoothly from one order to the next): this corrects a wrong integer,
+      gives orders without lamp lines their integer, and carries the FP over the parts of an
+      order where it is too faint.</li>
   </ol>
   <p class="small muted">Details and references: README.md of the coarse_wavelength repository.</p>
 </section>

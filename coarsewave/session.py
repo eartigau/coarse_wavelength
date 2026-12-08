@@ -278,6 +278,8 @@ class Session:
         for od in sol.orders:
             centre = 0.5 * (sol.npix - 1)
             inside = od.comb.ok and od.comb.n and od.comb.x.min() <= centre <= od.comb.x.max()
+            if od.extended is not None:
+                inside = od.extended[2] <= centre <= od.extended[3]
             # only where the comb reaches the centre (else kappa is extrapolated)
             mc = sol.m_centre(od) if od.M is not None and inside else None
             orders.append(dict(
@@ -290,6 +292,7 @@ class Session:
                 lam_prior=od.lam_prior, m_centre=mc, rung=od.rung,
                 period=None if not od.comb.ok else float(np.median(np.diff(od.comb.x) / np.diff(od.comb.k))),
                 forced=od.o in sol.settings.forced_m,
+                p=od.p or None, nb=od.nb_v, cont=od.cont, extended=od.extended is not None,
             ))
         cp = None
         if sol.cavity_profile is not None:

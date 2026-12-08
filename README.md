@@ -53,7 +53,9 @@ its panel.
      clicked cavity" to re-solve from it.
    * **Cavity D(lambda)**: every matched HC line gives `D = m * lambda_cat`;
      the polynomial and its residuals (m/s).
-   * **Orders**: status, integer `M`, how it was found, lines matched, rms.
+   * **Orders**: status, echelle order number `p`, integer `M`, how it was
+     found, lines matched, rms, and `nb`: how far (m/s) the order's
+     wavelengths sit from what its neighbours predict (step 7 below).
      Click a row (or use the arrow keys) to look at an order: its HC spectrum
      against the catalog (matched lines in green), residuals along the
      order, and the integer spike (lines matched for each integer `M` with
@@ -87,7 +89,11 @@ Per fiber, `<instrument>_<fiber>_wavesol.fits`:
   `WAVEORDN`, `WAVEDEGN`, `WAVEnnnn`: per order, Chebyshev coefficients over
   pixels mapped from [0, npix-1] to [-1, 1]) and the cavity polynomial
   (`CAVnnn`, `CAVL0`, `CAVLS`, `SIGN`);
-* `ORDERS`: status, `M`, source, lines, rms per order;
+* `ORDERS`: status, `M`, source, lines, rms per order, echelle order number
+  (`ECH_ORDER`), offset from the neighbours' prediction (`NB_MS`, m/s) and
+  the continuity residual of the FP order (`CONT`, FP orders); header
+  `ECHORD0`/`ECHORDN` (echelle orders of the first and last rows) and
+  `NBMED`;
 * `FP_LINES`: every FP peak (order, pixel, interference order m, wavelength);
 * `HC_LINES`: every matched HC line (order, pixel, catalog wavelength,
   residual in m/s).
@@ -97,8 +103,9 @@ cavity length d = D/2 in nm against wavelength in nm, highest power first),
 `summary.json` and `<instrument>_wavesol_figures.pdf`.
 
 Order status: `solved` (integer confirmed by HC lines), `filled` (too few HC
-lines; the integer is predicted from the smooth trend of the solved orders
-and the wavelengths come from the FP alone), `failed`, `excluded`.
+lines; the integer comes from the FP orders of the neighbouring orders, step
+7, good to about 0.001 FP order, and the wavelengths from the FP), `failed`,
+`excluded`.
 
 ## How the cavity is found
 
@@ -135,7 +142,34 @@ dispersion of an order, leaving two numbers, `M_o` and `D`**.
    get `lambda = D(lambda)/m` and each order a Chebyshev `lambda(x)`. The
    absolute `m` is degenerate with the linear term of `D(lambda)` (Bauer et
    al. 2015): the integer offset kept is the one with the flattest
-   `D(lambda)`, which leaves the wavelengths unchanged.
+   `D(lambda)`, which leaves the wavelengths unchanged. Each order's lines
+   are first matched with the order's own offset from the curve, so that an
+   order at the end of the range, where the polynomial is least held, still
+   brings its lines to the fit that corrects it.
+7. **Continuity across orders**: by the grating equation, `lambda(x, o) * p`
+   is smooth from order to order at a fixed pixel (`p` the echelle order
+   number), and so is the FP order `m(x, o) = M_o + s * kappa_o(x)`. On the
+   test data an order's `m(x)` is predicted from its neighbours (a
+   polynomial across orders at each pixel) to 0.0003 to 0.0014 FP order, its
+   wavelengths to 3 to 15 m/s (median): far tighter than one integer (an FP
+   order, about 20 km/s) and than the order's own HC lines. So each order is
+   checked against its neighbours: an integer off by one is corrected,
+   orders with an FP comb but too few HC lines get their integer this way,
+   and a comb that covers only part of its order (the FP fades out in water
+   bands and at faint order ends) is carried over the rest by the
+   neighbours' FP orders, with no extrapolation. The echelle order numbers
+   are the ones that make `lambda * p` smoothest (SPIRou: 79 to 31, as
+   known).
+
+The other fibers start from the reference fiber's cavity and keep its curve:
+one etalon feeds them all, so their own `D(lambda)` is the reference's times
+a cubic correction fitted on their own lines (drift between exposures),
+which keeps the ends of the range, where a fiber may have few lines, on the
+reference's curve.
+
+In the FP comb, peaks are kept in runs of at least five consecutive ones:
+where the FP fades out, noise peaks pass a spacing test by chance, but one
+at a time.
 
 ## Validation
 
@@ -143,12 +177,20 @@ Blind runs (cavity unknown), every fiber of the test data; the reference is
 APERO's solution in the e2dsff headers where present (v0.7). "Spread" is the
 scatter between orders of the median difference to APERO.
 
-| instrument | fiber | orders solved | HC rms | vs APERO: offset, spread | time (all fibers) |
-|---|---|---|---|---|---|
-| iLocater | A / B / C | 40 / 34 (+6 filled) / 40 of 40 | 55 / 62 / 35 m/s | -240, 46 / -265, 34 / -211, 24 m/s | 18 s |
-| NIRPS-HE | A / B | 73 (+2) / 71 (+4) of 75 | 85 / 116 m/s | -481, 39 / -496, 39 m/s | 8 s |
-| SPIP | A / B / C | 49 / 47 (+2) / 49 of 49 | 129 / 119 / 118 m/s | -1285, 51 / -1274, 69 / -1289, 64 m/s | 20 s |
-| SPIRou | A / B / C | 49 / 48 (+1) / 48 (+1) of 49 | 110 / 115 / 116 m/s | (no solution in header) | 28 s |
+| instrument | fiber | orders solved | HC rms | vs neighbours | vs APERO: offset, spread | time (all fibers) |
+|---|---|---|---|---|---|---|
+| iLocater | A / B / C | 40 / 34 (+6 filled) / 40 of 40 | 54 / 60 / 38 m/s | 14 / 14 / 8 m/s | -252, 40 / -263, 44 / -224, 34 m/s | 21 s |
+| NIRPS-HE v07 | A / B | 73 (+2) / 71 (+4) of 75 | 85 / 114 m/s | 3 / 14 m/s | -475, 190 / -492, 39 m/s | 12 s |
+| NIRPS-HE v08 | A / B | 73 (+1) / 71 (+3) of 75 | 90 / 120 m/s | 3 / 13 m/s | (no solution in header) | 13 s |
+| SPIP | A / B / C | 49 / 47 (+2) / 49 of 49 | 129 / 118 / 116 m/s | 7 / 8 / 7 m/s | -1160, 39 / -1148, 56 / -1166, 34 m/s | 19 s |
+| SPIRou | A / B / C | 49 / 48 (+1) / 48 (+1) of 49 | 112 / 110 / 116 m/s | 10 / 9 / 7 m/s | (no solution in header) | 18 s |
+
+"vs neighbours" is the median offset of an order's wavelengths from what its
+neighbours predict (`NB_MS`); no order of any fiber is beyond 300 m/s.
+"Offset" is the median over orders of the median difference to APERO,
+"spread" its scatter between orders, leaving out the orders where APERO is
+more than 5 km/s away (NIRPS v07 orders 71, 73, 74; see below); NIRPS A's
+spread holds APERO's water-band order 44.
 
 Synthetic echelle spectra (tests/) are recovered within 60 m/s, with and
 without a resolving power. Notes on the disagreements with APERO:
@@ -160,13 +202,17 @@ without a resolving power. Notes on the disagreements with APERO:
   the one-FP-order degeneracy);
 * SPIP: APERO v0.7 also tilts every order by about 1.4 km/s from end to end
   against this solution, whose HC residuals are flat;
-* NIRPS orders 71, 73, 74 differ from APERO v0.7 by whole FP orders; there,
-  this solution matches 22, 19 and 22 HC lines against 13, 7 and 7 for
-  APERO's, and its integers step regularly from order to order; worth a look;
+* NIRPS v0.7 orders 71, 73 and 74: APERO's are shifted by 3 to 7 nm
+  (order 71 runs from 1852.3 to 1877.4 nm, leaving a 5.5 nm gap after order
+  70 and overlapping order 72 by 8 nm, where consecutive orders overlap by
+  1 to 1.6 nm); this solution's overlap regularly, match more HC lines (22,
+  19, 22 against 13, 7, 7) and sit within 10 m/s of their neighbours'
+  prediction;
 * NIRPS orders 44-45 (1370-1403 nm) have very low transmission (water in the
-  fibers): 4 to 8 HC lines, so they are `filled` or barely confirmed; they
-  differ from APERO by a constant 1.4 to 2.9 km/s, which neither solution's
-  HC lines can settle.
+  fibers): 4 to 8 HC lines, and an FP that covers only part of each order
+  (pixels 57 to 1033 in order 44, 1810 to 4076 in order 45). Here they sit
+  within 113 m/s of what their neighbours predict; APERO v0.7's are 1.6 to
+  3.0 km/s away from what APERO's own neighbouring orders predict.
 
 ## Instrument profiles
 
@@ -178,7 +224,7 @@ instrument needs only its two wavelengths (the `custom` profile).
 ## Tests
 
 ```bash
-python -m pytest tests     # synthetic echelle, about 40 s
+python -m pytest tests     # synthetic echelle, about 50 s
 ```
 
 (In environments whose pytest plugins fail to import, prefix with
