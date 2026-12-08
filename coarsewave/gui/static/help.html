@@ -1,0 +1,256 @@
+<nav class="help-toc">
+  <div class="help-toc-title">Guide</div>
+  <a href="#h-start">What this does</a>
+  <a href="#h-step1">1. Open the folder</a>
+  <a href="#h-step2">2. Check the profile</a>
+  <a href="#h-step3">3. Solve</a>
+  <a href="#h-step4">4a. Check the result</a>
+  <a href="#h-step5">4b. Fix what is wrong</a>
+  <a href="#h-step6">5. Save</a>
+  <a href="#h-mouse">Mouse and keys</a>
+  <a href="#h-words">Words used here</a>
+  <a href="#h-how">How it works</a>
+</nav>
+
+<article class="help-body">
+
+<section id="h-start">
+  <h1>Getting a wavelength solution, step by step</h1>
+  <p class="lead">This window turns <b>one FP exposure and one HC exposure per fiber</b> into a
+  wavelength for every pixel of every order. You do <b>not</b> need to know the length of the
+  Fabry-Perot cavity: the program finds it. You only need to know, roughly, which wavelengths
+  your instrument covers.</p>
+  <div class="callout">
+    <b>You need:</b> a folder holding the extracted (e2ds or e2dsff) HC and FP files of each fiber,
+    as written by APERO. The program reads their headers to know which file is which
+    (<code>DPRTYPE</code> = <code>HCONE_HCONE</code> or <code>FP_FP</code>, <code>FIBER</code>, <code>MJDMID</code>).
+  </div>
+  <p>The steps are numbered in the window too: <span class="stepnum">1</span> folder,
+  <span class="stepnum">2</span> profile, <span class="stepnum">3</span> solve,
+  <span class="stepnum">4</span> check, <span class="stepnum">5</span> save. The strip under the
+  title always says what to do next.</p>
+</section>
+
+<section id="h-step1">
+  <h2><span class="stepnum">1</span> Open the folder</h2>
+  <ol>
+    <li>Type (or paste) the path of the folder in <b>Folder</b>.
+      <a class="show" data-show="setup">Show me</a></li>
+    <li>Press <b>Scan</b> (or Enter).</li>
+  </ol>
+  <p><b>What you should see:</b> next to Scan, the instrument read from the files
+  (<code>INSTRUME</code>); below, <b>one row per fiber</b> with the HC file and the FP file the
+  program paired (the FP closest in time to the HC) and their time difference &Delta;t.</p>
+  <ul class="checks">
+    <li>Each fiber you want has a row and its <b>use</b> box is ticked.</li>
+    <li>If a fiber has several HC or FP files, pick the pair you want in its menus.</li>
+    <li>The <b>ref</b> button chooses the fiber solved first (the one with the best HC is the best
+      choice; A by default). The other fibers start from its cavity.</li>
+  </ul>
+  <div class="callout warn"><b>No row appears?</b> The folder holds no file whose header says
+  HC or FP. Check that these are extracted files (two-dimensional: orders &times; pixels) and that
+  <code>DPRTYPE</code> is set.</div>
+</section>
+
+<section id="h-step2">
+  <h2><span class="stepnum">2</span> Check the profile</h2>
+  <p>The <b>Profile</b> is chosen from the instrument. Its fields are the only things the
+  program is told about your spectrograph. <a class="show" data-show="setup">Show me</a></p>
+  <table class="help-tbl">
+    <tr><th>Field</th><th>What to put</th><th>If you do not know</th></tr>
+    <tr><td>&lambda; first</td><td>wavelength (nm) at the <b>centre of the first order</b> of the file (row 0)</td><td>a guess within a few percent is enough</td></tr>
+    <tr><td>&lambda; last</td><td>wavelength (nm) at the centre of the <b>last</b> order</td><td>same</td></tr>
+    <tr><td>tol</td><td>how far (fraction) the true centre of any order may be from the guess: 0.05 is 5&nbsp;%</td><td>0.10 if your two wavelengths are rough</td></tr>
+    <tr><td>R</td><td>approximate resolving power (makes the search faster)</td><td><b>leave empty</b>: 30&nbsp;000 to 250&nbsp;000 are tried</td></tr>
+    <tr><td>cavity mm</td><td>a range for the FP cavity D = 2nd, only if you know it</td><td><b>leave empty</b> (the usual case)</td></tr>
+    <tr><td>ions</td><td>species of the U/Ne line list used: UI and UII</td><td>keep UI and UII</td></tr>
+    <tr><td>sign</td><td>does wavelength grow or fall along the pixels of an order?</td><td>keep <b>auto</b> (read from the FP and checked)</td></tr>
+  </table>
+  <p>For a new instrument, choose the profile <b>custom</b> and type its two wavelengths.</p>
+</section>
+
+<section id="h-step3">
+  <h2><span class="stepnum">3</span> Solve</h2>
+  <ol>
+    <li>Press <b>Solve</b>. <a class="show" data-show="setup">Show me</a></li>
+    <li>Watch the pill at the top right: it reads what is being done, then <b>solved</b>.</li>
+    <li>The <b>Log</b> at the bottom tells each step as it happens.
+      <a class="show" data-show="c_log">Show me</a></li>
+  </ol>
+  <p>It takes from a few seconds to about a minute per instrument (most of it is the search for
+  the cavity on the first fiber; the other fibers take one or two seconds each).</p>
+  <p class="small muted">Log colours: green, progress; blue, a number worth reading; orange,
+  something skipped or worth a look (the run goes on); red, why the run stopped.</p>
+  <p><b>each fiber blind</b>: tick it to solve every fiber on its own, without the reference
+  fiber's cavity. Slower, but a good check: all fibers see the same etalon, so their cavities
+  must agree (the log compares them at the end).</p>
+</section>
+
+<section id="h-step4">
+  <h2><span class="stepnum">4</span> a. Check the result</h2>
+  <p>A tab per fiber shows its summary; click a tab to look at that fiber.
+  <a class="show" data-show="fibertabs">Show me</a> The strip under the title gives a first
+  verdict: green checks are fine, orange ones are worth a look, red ones need one; click a
+  check to open its panel. Then go through the panels, in this order:</p>
+
+  <h3>a. Cavity search <a class="show" data-show="c_cavity">Show me</a></h3>
+  <p>Curves of significance against the cavity length, one per probe order (thin) and their
+  sum (dark). <b>Good:</b> <b>one sharp peak</b> standing well above everything else; the red
+  line marks it. <b>Doubtful:</b> two peaks of similar height, or no clear peak (see step 5).</p>
+
+  <h3>b. Cavity D(&lambda;) <a class="show" data-show="c_dlam">Show me</a></h3>
+  <p>Top: every matched HC line gives a value of the cavity; the red curve is the fit. Bottom:
+  the residuals in m/s, coloured by order. <b>Good:</b> a smooth curve and residuals scattered
+  around zero (a few tens to a hundred m/s). <b>Bad:</b> a group of points (one order) sitting
+  apart from the rest by about 20 km/s: that order has the wrong integer.</p>
+
+  <h3>c. Orders <a class="show" data-show="c_orders">Show me</a></h3>
+  <p>One row per order. The dot gives its status:</p>
+  <ul>
+    <li><span class="dot solved"></span> <b>solved</b>: confirmed by its HC lines;</li>
+    <li><span class="dot filled"></span> <b>filled</b>: too few HC lines to confirm it; its
+      wavelengths come from the FP and the trend of the neighbouring orders (fine in most cases,
+      but not checked by the lamp);</li>
+    <li><span class="dot failed"></span> <b>failed</b>: no solution (no FP comb or no lines);</li>
+    <li><span class="dot excluded"></span> <b>excluded</b>: left out by you.</li>
+  </ul>
+  <p>Columns: <b>M</b> the integer found, <b>source</b> how it was found, <b>&lambda; min/max</b>
+  its range, <b>FP</b> and <b>HC</b> the peaks and lines found, <b>match</b> the HC lines matched
+  to the line list, <b>rms</b> their scatter (m/s), <b>z</b> how clearly the order found itself
+  (above 5 is clear). <b>Click a row</b> to look at that order.</p>
+
+  <h3>d. The order you clicked <a class="show" data-show="c_order">Show me</a></h3>
+  <ul>
+    <li><b>Spectrum</b> (top): the HC lamp against wavelength. The ticks along the top are the
+      line list: <span class="g">green</span> when a lamp line sits on them. The ticks along the
+      bottom are the lines found in the lamp: green if matched, red if not. <b>Good:</b> most
+      strong lamp lines have a green tick above them.</li>
+    <li><b>Residuals</b> (bottom left): the matched lines along the order, in m/s. <b>Good:</b>
+      flat, around zero.</li>
+    <li><b>Integer spike</b> (bottom right): lines matched for each possible integer M. <b>Good:</b>
+      one spike, and the green line (the integer kept) on it.</li>
+  </ul>
+  <p>Step through the orders with the &larr; &rarr; buttons or the arrow keys. Tick <b>FP</b> to
+  overlay the FP spectrum, <b>pixels</b> to see the order against pixels.</p>
+
+  <h3>e. Integers <a class="show" data-show="c_int">Show me</a></h3>
+  <p>Top: the FP interference order at the centre of each order, a smooth decreasing line.
+  Bottom: how much it changes from one order to the next (the number of FP peaks per echelle
+  order). <b>Good:</b> a smooth curve. <b>Bad:</b> a point jumping by about &plusmn;1 off it:
+  an order with the wrong integer. Click a point to open its order.</p>
+
+  <h3>f. HC residuals <a class="show" data-show="c_res">Show me</a></h3>
+  <p>All matched lines of all orders (top) and the scatter of each order (bottom; orange bars
+  are filled orders). Click a point or a bar to open the order.</p>
+
+  <div class="callout ok"><b>A good solution, in short:</b> one sharp cavity peak; nearly all
+  orders solved (green); rms of a few tens to about 150 m/s; no order apart in the D(&lambda;)
+  residuals or in the integer steps.</div>
+</section>
+
+<section id="h-step5">
+  <h2><span class="stepnum">4</span> b. Fix what is wrong (if needed)</h2>
+  <table class="help-tbl recipes">
+    <tr><th>You see</th><th>Do</th></tr>
+    <tr><td>Two peaks in the cavity search, or the wrong one taken</td>
+      <td>Click on the other peak in the cavity plot, then <b>Use clicked cavity</b>: everything is
+      solved again from that cavity. Compare the number of solved orders and the rms; keep the
+      better one. <b>Automatic</b> goes back to the program's choice.
+      <a class="show" data-show="c_cavity">Show me</a></td></tr>
+    <tr><td>One order apart in the D(&lambda;) residuals or in the integer steps; an order with a
+      large rms; its spike not under the green line</td>
+      <td>Open the order, press <b>M&minus;1</b> or <b>M+1</b> (forces its integer and solves
+      again). Better if its rms drops and its lines turn green; otherwise press <b>free M</b> to
+      undo. <a class="show" data-show="c_order">Show me</a></td></tr>
+    <tr><td>An order that is plainly bad (empty, saturated, no lines)</td>
+      <td>Open it and press <b>exclude</b>; <b>include</b> brings it back.</td></tr>
+    <tr><td>Orders filled (orange)</td>
+      <td>Usually orders with little light (for NIRPS, the one or two orders around 1.38 &micro;m
+      absorbed by water in the fibers). Their wavelengths come from the FP; nothing to do unless
+      the integer steps show them apart.</td></tr>
+    <tr><td>Few orders solved, or none</td>
+      <td>Check &lambda; first and &lambda; last (the centres of the first and last rows of the
+      file, in nm); raise <b>tol</b> to 0.10; empty <b>R</b>; then Solve again. If the log warns
+      about the sign, try the other <b>sign</b>.</td></tr>
+    <tr><td>One fiber worse than the others</td>
+      <td>Make the best fiber the <b>ref</b>; or tick <b>each fiber blind</b> to compare.</td></tr>
+  </table>
+</section>
+
+<section id="h-step6">
+  <h2><span class="stepnum">5</span> Save</h2>
+  <ol>
+    <li>Leave <b>Output</b> empty to write into <code>FOLDER/coarsewave_output</code>, or type
+      another folder. <a class="show" data-show="setup">Show me</a></li>
+    <li>Press <b>Save products</b>; the files written are listed below, as links.</li>
+  </ol>
+  <table class="help-tbl">
+    <tr><th>File</th><th>What it holds</th></tr>
+    <tr><td><code>&lt;instrument&gt;_&lt;fiber&gt;_wavesol.fits</code></td><td>the wavelength (nm, vacuum) of every pixel, orders &times; pixels,
+      with APERO's <code>WAVEnnnn</code> Chebyshev coefficients in the header; tables of the
+      orders, of every FP peak (its interference order and wavelength) and of every matched HC
+      line (its residual)</td></tr>
+    <tr><td><code>cavity_length_ll_fit.dat</code></td><td>the cavity, in APERO's format (d = D/2 in nm against wavelength in nm,
+      polynomial, highest power first)</td></tr>
+    <tr><td><code>summary.json</code></td><td>numbers of the run: orders, lines, scatter, cavity, files used</td></tr>
+    <tr><td><code>&lt;instrument&gt;_wavesol_figures.pdf</code></td><td>the main plots of each fiber</td></tr>
+  </table>
+</section>
+
+<section id="h-mouse">
+  <h2>Mouse and keys</h2>
+  <table class="help-tbl">
+    <tr><td>drag a box</td><td>zoom on it (hold shift: horizontally only)</td></tr>
+    <tr><td>mouse wheel</td><td>zoom horizontally around the pointer (hold alt: vertically)</td></tr>
+    <tr><td>double click</td><td>see everything again</td></tr>
+    <tr><td>hover</td><td>the nearest point is read out at the top right of the plot</td></tr>
+    <tr><td>click</td><td>on a point: opens its order; in the cavity search: picks a cavity</td></tr>
+    <tr><td>&larr; &rarr;</td><td>previous / next order</td></tr>
+    <tr><td>?</td><td>this guide; Esc closes it</td></tr>
+    <tr><td>log arrows</td><td>&uarr; to the top (the log stops following), &darr; to the bottom (it follows again)</td></tr>
+  </table>
+</section>
+
+<section id="h-words">
+  <h2>Words used here</h2>
+  <dl class="help-dl">
+    <dt>FP</dt><dd>Fabry-Perot etalon: a comb of evenly spaced peaks. Peak number m sits at
+      &lambda; = D / m.</dd>
+    <dt>HC</dt><dd>hollow-cathode lamp (uranium-neon): emission lines of known wavelength
+      (Redman et al. 2011 line list, vacuum).</dd>
+    <dt>cavity D</dt><dd>the optical length 2nd of the etalon (about 15 to 25 mm here); it
+      changes slowly with wavelength, D(&lambda;).</dd>
+    <dt>m, M</dt><dd>m: the interference order of an FP peak (about 10&nbsp;000 to 25&nbsp;000).
+      M: m of the first FP peak of an order; along the order, m = M + sign &times; k.</dd>
+    <dt>k</dt><dd>the count of FP peaks along an order (0, 1, 2...).</dd>
+    <dt>sign</dt><dd>&minus;1 when wavelength grows with pixel number (then m decreases).</dd>
+    <dt>probe</dt><dd>an order used for the first, wide search of the cavity.</dd>
+    <dt>z</dt><dd>how far a result stands above chance, in units of the scatter of the
+      alternatives; above 5 is clear.</dd>
+    <dt>spike</dt><dd>lines matched for each integer M with the cavity held fixed: the right M
+      stands out, its neighbours move the whole order by one FP period.</dd>
+    <dt>overlap / link</dt><dd>adjacent orders that share some wavelengths: the same lamp lines
+      appear in both, which ties their integers.</dd>
+    <dt>ref fiber</dt><dd>the fiber solved first; the others start from its cavity.</dd>
+    <dt>filled</dt><dd>an order without enough lamp lines: its integer comes from the trend of
+      the other orders.</dd>
+  </dl>
+</section>
+
+<section id="h-how">
+  <h2>How it works, in five lines</h2>
+  <ol>
+    <li>In each order the FP peaks are counted: this fixes the shape of the wavelength scale of
+      the order, up to two numbers (its integer M and the cavity D).</li>
+    <li>On a few orders, every possible M is tried and the lamp lines vote for the cavity; the
+      cavity all orders agree on wins.</li>
+    <li>With that cavity, each order is pinned on its lamp lines.</li>
+    <li>The integers M are set order by order so that the cavity stays smooth with wavelength:
+      a wrong integer would move it by a whole FP period.</li>
+    <li>All lamp lines then give the cavity D(&lambda;), which gives every FP peak its
+      wavelength, and each order a smooth wavelength solution.</li>
+  </ol>
+  <p class="small muted">Details and references: README.md of the coarse_wavelength repository.</p>
+</section>
+
+</article>

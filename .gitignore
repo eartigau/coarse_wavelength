@@ -1,14 +1,17 @@
-*.csv
-*/*.csv
-*/*/*.csv
-*.pkl
-*/*.pkl
-*/*/*pkl
+# data and products (never committed)
 *.fits
-*/*.fits
-*/*/*.fits
-*/.file_selection_token
-__pycache__/*
+*.fits.gz
+*.pkl
 *.tar
-spip_20jan2026/*
-*/*
+*/.file_selection_token
+spip_20jan2026/
+coarsewave_output/
+temporary/
+# the legacy script's downloaded catalog (the package ships its own copy)
+assets/
+legacy/assets/
+# python
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.DS_Store
