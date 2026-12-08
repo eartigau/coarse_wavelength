@@ -385,7 +385,7 @@ function updateGuide(busy, task, error) {
   let step, text;
   if (error) { step = solved ? 4 : 3; text = `The run stopped: ${esc(error)}. See <a href="#" data-help="#h-step5">what to do</a>.`; }
   else if (busy) { step = 3; text = `<b>Step 3.</b> ${esc(task || 'working')}... Follow the log at the bottom; this takes seconds to a minute.`; }
-  else if (!s.folder) { step = 1; text = '<b>Step 1.</b> Type the folder that holds your HC and FP files (e2ds or e2dsff), then press <b>Scan</b>. New here? Press <b>Help</b>.'; }
+  else if (!s.folder) { step = 1; text = '<b>Step 1.</b> Press <b>Browse&hellip;</b> to choose the folder that holds your HC and FP files (e2ds or e2dsff), or type it and press <b>Scan</b>. New here? Press <b>Help</b>.'; }
   else if (!hasFiles) { step = 1; text = '<b>Step 1.</b> No HC or FP file in this folder: check the path, then <b>Scan</b> again.'; }
   else if (!solved) {
     step = 3;
@@ -407,6 +407,50 @@ function updateGuide(busy, task, error) {
   }
 }
 
+/* ------------------------------------------------------- choosing a folder -- */
+// Browse: the system's folder dialog (macOS, Linux with a display); where there
+// is none (e.g. through an ssh tunnel), the page's own folder list
+async function browse() {
+  const b = $('browse');
+  b.disabled = true; b.textContent = 'choosing...';
+  try {
+    const r = await api.post('/api/pick_folder', { start: $('folder').value });
+    if (r.path) { useFolder(r.path); return; }
+    if (r.cancelled || r.busy) return;
+    openFolders($('folder').value || '');
+  } catch (e) { openFolders($('folder').value || ''); }
+  finally { b.disabled = false; b.innerHTML = 'Browse&hellip;'; }
+}
+
+function useFolder(path) {
+  closeFolders();
+  $('folder').value = path;
+  $('scan').click();
+}
+
+async function openFolders(path) {
+  $('fb').hidden = false;
+  let r;
+  try { r = await api.get('/api/ls?path=' + encodeURIComponent(path)); }
+  catch (e) { $('fb_list').innerHTML = `<div class="fb-empty">${esc(e.message)}</div>`; return; }
+  UI.fb = r;
+  $('fb_path').value = r.path;
+  $('fb_up').disabled = !r.parent;
+  const nf = (n, more) => (n === null || n === undefined) ? 'no access' : `${n}${more ? '+' : ''} FITS`;
+  const rows = r.dirs.map((d) => `<div class="fb-row ${d.nfits ? 'has' : ''}" data-name="${esc(d.name)}"><span class="nm">${esc(d.name)}/</span><span class="nf">${nf(d.nfits, d.more)}</span></div>`);
+  $('fb_list').innerHTML = rows.join('') || `<div class="fb-empty">${r.error ? esc(r.error) : 'no subfolder'}</div>`;
+  if (r.truncated) $('fb_list').innerHTML += '<div class="fb-empty">first 1000 subfolders shown</div>';
+  for (const row of $('fb_list').querySelectorAll('.fb-row')) {
+    row.onclick = () => openFolders(r.path.replace(/\/$/, '') + '/' + row.dataset.name);
+  }
+  $('fb_list').scrollTop = 0;
+  $('fb_here').innerHTML = r.nfits ? `<span class="g">${nf(r.nfits, r.more)}</span> in this folder` : '<span class="muted">no FITS file in this folder: open a subfolder (bold ones hold some)</span>';
+  const mem = (UI.state && UI.state.memory) || {};
+  $('fb_recent').innerHTML = (mem.recent || []).map((f) => `<span class="chipb" data-path="${esc(f)}" title="${esc(f)}">${esc(f.split('/').slice(-2).join('/'))}</span>`).join('');
+  for (const c of $('fb_recent').querySelectorAll('.chipb')) c.onclick = () => openFolders(c.dataset.path);
+}
+function closeFolders() { $('fb').hidden = true; }
+
 /* -------------------------------------------------------------- actions -- */
 async function act(kind, extra = {}) {
   if (!UI.fiber) return;
@@ -420,6 +464,13 @@ function bind() {
     catch (e) { alert(e.message); }
   };
   $('folder').onkeydown = (e) => { if (e.key === 'Enter') $('scan').click(); };
+  $('browse').onclick = browse;
+  $('fb_close').onclick = closeFolders;
+  $('fb').onclick = (e) => { if (e.target === $('fb')) closeFolders(); };
+  $('fb_up').onclick = () => { if (UI.fb && UI.fb.parent) openFolders(UI.fb.parent); };
+  $('fb_home').onclick = () => openFolders((UI.fb && UI.fb.home) || '~');
+  $('fb_path').onkeydown = (e) => { if (e.key === 'Enter') openFolders($('fb_path').value); };
+  $('fb_use').onclick = () => { if (UI.fb) useFolder(UI.fb.path); };
   $('profile').onchange = () => fillProfile(UI.state.profiles[$('profile').value]);
   $('solve').onclick = async () => {
     const f = readFibers(), prof = readProfile();
@@ -449,6 +500,7 @@ function bind() {
   $('help_close').onclick = closeHelp;
   $('help').onclick = (e) => { if (e.target === $('help')) closeHelp(); };
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('fb').hidden) { closeFolders(); return; }
     if (e.key === 'Escape' && !$('help').hidden) { closeHelp(); return; }
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
     if (e.key === '?') { openHelp(); e.preventDefault(); return; }

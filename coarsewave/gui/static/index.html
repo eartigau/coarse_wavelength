@@ -29,6 +29,23 @@
     </div>
   </div>
 
+  <div id="fb" class="help-overlay fb-overlay" hidden>
+    <div class="fb-frame">
+      <div class="help-bar"><b>Choose the folder with the HC and FP files</b><span class="grow"></span><button id="fb_close" title="close (Esc)">Close</button></div>
+      <div class="fb-nav">
+        <button id="fb_up" title="parent folder">&uarr; Up</button>
+        <button id="fb_home" title="your home folder">Home</button>
+        <input id="fb_path" type="text" class="grow mono" title="type a path and press Enter">
+      </div>
+      <div id="fb_recent" class="fb-recent"></div>
+      <div id="fb_list" class="fb-list"></div>
+      <div class="fb-foot">
+        <span id="fb_here" class="small"></span><span class="grow"></span>
+        <button id="fb_use" class="primary">Use this folder</button>
+      </div>
+    </div>
+  </div>
+
   <main class="grid">
     <!-- inputs -->
     <section class="card c12" id="setup">
@@ -36,6 +53,7 @@
         <span class="stepnum" title="step 1">1</span>
         <label for="folder">Folder</label>
         <input id="folder" type="text" class="grow mono" placeholder="folder with the e2ds/e2dsff HC and FP files">
+        <button id="browse" title="choose the folder in a dialog; it is then scanned">Browse&hellip;</button>
         <button id="scan">Scan</button>
         <span id="instr" class="mono muted"></span>
       </div>

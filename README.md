@@ -36,7 +36,11 @@ to do next and, once solved, gives a first verdict (cavity peak, orders
 confirmed, scatter, integer steps, orders worth a look); click a check to open
 its panel.
 
-1. **Folder / Scan**: the HC and FP files are recognised by their header
+1. **Folder**: **Browse...** opens the system's folder dialog (Finder on a
+   Mac; zenity or kdialog on Linux) and scans the folder chosen; where there
+   is none (through an ssh tunnel, say), a folder list in the page, with the
+   number of FITS files in each folder. Or type the path and **Scan**. The
+   HC and FP files are recognised by their header
    (`DPRTYPE`, `FIBER`, `MJDMID`); for each fiber the HC is paired with the
    closest FP in time (each pair can be changed).
 2. **Profile**: chosen from `INSTRUME`; the central wavelengths of the first
