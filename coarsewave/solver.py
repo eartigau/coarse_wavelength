@@ -276,6 +276,7 @@ class Solver:
         self.cav_degree_scan: dict = {}
         self.summary: dict = {}
         self.timing: dict = {}
+        self.stage: str = ""                 # what the solver is doing (for the window)
 
     # -- small helpers ------------------------------------------------------
 
@@ -940,6 +941,7 @@ class Solver:
 
     def fit(self, niter: int = 3) -> None:
         t0 = time.time()
+        self.stage = "cavity fit"
         st = self.settings
         solved = [od for od in self.orders if od.status == "solved"]
         if len(solved) == 0:
@@ -976,6 +978,7 @@ class Solver:
         # continuity with the neighbouring orders: wrong integers corrected,
         # orders without HC confirmation filled, partial combs extended (their
         # HC lines beyond the comb join in); then the cavity once more
+        self.stage = "continuity"
         self.continuity()
         # orders filled by continuity have a sure integer: their HC lines,
         # however few, hold the cavity where the others do not reach
@@ -1018,8 +1021,10 @@ class Solver:
             f"{velocity(1 + 1.4826 * np.median(np.abs(dres[keep])) / np.median(D_all)):.0f} m/s",
             "value")
         self.fill_unsolved()
+        self.stage = "wavelengths"
         self.solve_orders()
         self.grating_check()
+        self.stage = "done"
         self.timing["fit"] = time.time() - t0
 
     def fill_unsolved(self) -> None:
@@ -1409,11 +1414,15 @@ class Solver:
 
     def run(self, until: str = "fit") -> None:
         t0 = time.time()
+        self.stage = "features"
         self.extract()
+        self.stage = "sign"
         self.find_sign()
+        self.stage = "overlaps"
         self.find_links()
         if until == "links":
             return
+        self.stage = "cavity search"
         both = False
         if self.settings.sign not in (1, -1):
             if self.sign_vote < 0.9:
@@ -1445,9 +1454,12 @@ class Solver:
             self.find_cavity()
         if until == "cavity":
             return
+        self.stage = "narrow search"
         self.narrow_all()
+        self.stage = "integers"
         self.assign()
         self.fit()
+        self.stage = "done"
         log(f"[{self.label}] done in {time.time() - t0:.1f} s", "info")
 
     def run_with_reference(self, ref: "Solver") -> None:
@@ -1456,6 +1468,7 @@ class Solver:
         (pinned order by order, outward from the centre), then the cavity is
         fitted again on this fiber's own HC lines."""
         t0 = time.time()
+        self.stage = "features"
         self.extract()
         if self.settings.sign not in (1, -1):
             self.s = ref.s
@@ -1468,8 +1481,10 @@ class Solver:
         self.ref_cav = (self.cav_fit.copy(), self.cav_scale)
         self.D0 = self.D1 = float(ref.cavity(ref.cav_scale[0]))
         self.ref_label = ref.label
+        self.stage = "integers"
         self.assign_from_cavity()
         self.fit()
+        self.stage = "done"
         log(f"[{self.label}] done in {time.time() - t0:.1f} s", "info")
 
     def assign_from_cavity(self) -> None:
@@ -1502,12 +1517,15 @@ class Solver:
         """After the user picks another cavity peak or changes an order."""
         if D is not None:
             self.D0 = float(D)
+        self.stage = "narrow search"
         self.narrow_all()
+        self.stage = "integers"
         self.assign()
         self.fit()
 
     def rerun_assign(self) -> None:
         """After the user changes an order (force, free, exclude, include)."""
+        self.stage = "integers"
         if self.ref_label:
             # started from another fiber's cavity: there was no narrow search
             self.assign_from_cavity()

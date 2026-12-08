@@ -80,6 +80,9 @@ class Session:
         self.lock = threading.Lock()
         self.busy = False
         self.task = ""
+        self.running = None       # the solver at work (its .stage), for the window
+        self.plan: List[str] = []  # fibers of the current run, in order
+        self.done_fibers: List[str] = []
         self.error = ""
         self.version = 0          # bumped whenever results change
         self.last_save: List[str] = []
@@ -124,6 +127,7 @@ class Session:
     def _done(self):
         with self.lock:
             self.busy, self.task = False, ""
+            self.running = None
             self.version += 1
 
     def run(self, fibers: List[str], ref: str, profile: dict, pairs: Optional[Dict] = None,
@@ -146,6 +150,7 @@ class Session:
                 self.ref = ref
                 order = [ref] + [f for f in fibers if f != ref]
                 self.solvers = {}
+                self.plan, self.done_fibers = list(order), []
                 for fib in order:
                     pr = self.pairs[fib]
                     self.task = f"solving fiber {fib}"
@@ -153,12 +158,14 @@ class Session:
                     fp, hc = data.read(pr["fp"]), data.read(pr["hc"])
                     st = settings_from(self.profile)
                     sol = Solver(fp, hc, st, self.lines, label=fib)
+                    self.running = sol
                     self.meta[fib] = dict(hc=pr["hc"], fp=pr["fp"])
                     if fib == ref or independent:
                         sol.run()
                     else:
                         sol.run_with_reference(self.solvers[ref])
                     self.solvers[fib] = sol
+                    self.done_fibers.append(fib)
                     self.version += 1
                     log(f"fiber {fib} solved in {time.time() - t0:.1f} s", "info")
                 self.compare_fibers()
@@ -200,6 +207,7 @@ class Session:
 
         def job():
             try:
+                self.running, self.plan, self.done_fibers = sol, [fiber], []
                 st = sol.settings
                 if kind == "exclude":
                     st.excluded = tuple(sorted(set(st.excluded) | {int(order)}))

@@ -10,7 +10,7 @@ orders (an approximate resolving power, if given, makes the search faster).
 It comes with an interactive window (`coarsewave-gui`) and a command line
 (`coarsewave`). Tested on iLocater, NIRPS-HE, SPIP and SPIRou.
 
-![The coarsewave window on NIRPS-HE, fiber A solved blind, water-band order 44 selected](docs/gui_nirps.png)
+![The coarsewave window on NIRPS-HE: page 5 (Orders) of fiber A, solved blind, with its story on top and water-band order 44 open](docs/gui_nirps.png)
 
 ## Install
 
@@ -32,49 +32,58 @@ coarsewave-gui --folder /path/to/folder/with/e2dsff/files
 ```
 
 It opens in the browser (local server on 127.0.0.1, standard library only,
-no internet needed). **Press Help (or the `?` key) for a step-by-step guide**;
-it opens by itself the first time. The strip under the title always says what
-to do next and, once solved, gives a first verdict (cavity peak, orders
-confirmed, scatter, integer steps, orders worth a look); click a check to open
-its panel.
+no internet needed). It walks through **seven pages**, with **Next** and
+**Previous** (or a click on a page in the bar); a page that cannot be used
+yet is greyed out. Each page opens with a short **story**: what the page is
+for, what the data say (written from the results: a green tick is fine, an
+orange ! worth a look, a red cross needs one) and what to do next, often as
+a button. **Help** (or the `?` key) opens the full guide at the page shown.
 
-1. **Folder**: **Browse...** opens the system's folder dialog (Finder on a
-   Mac; zenity or kdialog on Linux) and scans the folder chosen; where there
-   is none (through an ssh tunnel, say), a folder list in the page, with the
-   number of FITS files in each folder. Or type the path and **Scan**. The
-   HC and FP files are recognised by their header
+1. **Data** (set once): the folder (**Browse...** opens the system's folder
+   dialog, Finder on a Mac, zenity or kdialog on Linux, and scans the folder
+   chosen; where there is none, through an ssh tunnel say, a folder list in
+   the page with the number of FITS files in each folder; or type the path
+   and **Scan**). The HC and FP files are recognised by their headers
    (`DPRTYPE`, `FIBER`, `MJDMID`); for each fiber the HC is paired with the
-   closest FP in time (each pair can be changed).
-2. **Profile**: chosen from `INSTRUME`; the central wavelengths of the first
-   and last orders, their tolerance, the resolving power (empty: unknown),
-   an optional cavity range (empty: unknown), the species of the line list,
-   and the sign (direction of wavelength along an order; auto by default).
-3. **Solve**: the reference fiber (`ref`) is solved blind; the other fibers
-   start from its cavity (same etalon) and only their integers are searched.
-   "each fiber blind" solves all of them independently instead (a check: the
-   cavities of the fibers must agree).
-4. Inspect, per fiber:
-   * **Cavity search**: the significance of HC/catalog coincidences against
-     the cavity, per probe order and summed. Click another peak and "Use
-     clicked cavity" to re-solve from it.
-   * **Cavity D(lambda)**: every matched HC line gives `D = m * lambda_cat`;
-     the polynomial and its residuals (m/s).
-   * **Orders**: status, echelle order number `p`, integer `M`, how it was
-     found, lines matched, rms, and `nb`: how far (m/s) the order's
-     wavelengths sit from what its neighbours predict (step 7 below).
-     Click a row (or use the arrow keys) to look at an order: its HC spectrum
-     against the catalog (matched lines in green), residuals along the
-     order, and the integer spike (lines matched for each integer `M` with
-     the cavity tied to the curve). `M-1`/`M+1` force an integer, `free M`
-     releases it, `exclude` leaves the order out; each re-solves.
-   * **Integers**: the FP order at the centre of each order and its step
-     between orders (FP orders per echelle order, smooth: a wrong integer
-     stands out by one).
-   * **HC residuals** of all orders and the rms per order.
-5. **Save products** (default `FOLDER/coarsewave_output`).
+   closest FP in time (each pair can be changed); `ref` is the fiber solved
+   first. The output folder. Each setting has its explanation next to it.
+2. **Instrument** (set once): the profile, chosen from `INSTRUME`, and its
+   settings, one row each with what it is and what to put if you do not
+   know: the central wavelengths of the first and last orders, their
+   tolerance, the resolving power (empty: unknown), an optional cavity range
+   (empty: unknown), the species of the line list, the sign (auto).
+3. **Solve**: what will run, then one row per fiber whose stages light up
+   as they go (FP peaks and lamp lines, sign, overlaps, cavity search,
+   pinning each order, integers, cavity curve, continuity, wavelengths), and
+   the log. The reference fiber is solved blind; the others start from its
+   cavity (same etalon). "each fiber blind" solves all of them
+   independently instead (a check: the cavities must agree). Once done, a
+   verdict per fiber; when few orders are solved, buttons to widen the
+   tolerance or drop R and solve again.
+4. **Cavity**, per fiber (tabs): did the program find the etalon? The
+   cavity search (the significance of HC/catalog coincidences against the
+   cavity, per probe order and summed; click another peak and "Use clicked
+   cavity" to solve again from it) and the cavity curve D(lambda) (every
+   matched HC line gives `D = m * lambda_cat`; the polynomial and its
+   residuals in m/s).
+5. **Orders**: does every order have the right integer? The table (status,
+   echelle order `p`, integer `M`, how it was found, lines matched, rms,
+   `nb`: how far in m/s the order's wavelengths sit from what its
+   neighbours predict), the order clicked (its HC spectrum against the line
+   list, residuals along the order, the integer spike; `M-1`/`M+1` force an
+   integer, `free M` releases it, `exclude` leaves the order out, each
+   solves again) and the integers (the FP order at the centre of each order
+   and its step between orders). The story lists the orders worth a look;
+   a click on one opens it.
+6. **Accuracy**: the HC residuals of all orders with the rms per order, and
+   each order's offset from its neighbours' prediction (independent of its
+   own lamp lines).
+7. **Save**: the products (default `FOLDER/coarsewave_output`), listed with
+   what each holds.
 
-All zooms: drag a box (shift: horizontal only), mouse wheel (alt: vertical),
-double click to see everything again.
+**All panels** (right of the bar) shows every plot of a fiber on one page,
+with the log. All zooms: drag a box (shift: horizontal only), mouse wheel
+(alt: vertical), double click to see everything again.
 
 ## Command line
 

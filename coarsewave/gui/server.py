@@ -234,9 +234,13 @@ def make_handler(app: App):
                     return self._json(st)
                 if url.path == "/api/log":
                     n, lines = app.logbuf.since(int(q.get("since", 0)))
+                    run = ses.running
                     return self._json({"next": n, "lines": [{"t": l, "lv": v} for l, v in lines],
                                        "busy": ses.busy, "task": ses.task, "version": ses.version,
-                                       "error": ses.error})
+                                       "error": ses.error,
+                                       "running": run.label if run is not None else "",
+                                       "stage": run.stage if run is not None else "",
+                                       "plan": ses.plan, "done": ses.done_fibers})
                 if url.path == "/api/ls":
                     return self._json(list_folder(q.get("path", "")))
                 if url.path == "/api/result":
@@ -254,6 +258,8 @@ def make_handler(app: App):
                     ctype = mimetypes.guess_type(path)[0] or "application/octet-stream"
                     return self._send(200, body, ctype)
                 return self._send(404, b"not found", "text/plain")
+            except (BrokenPipeError, ConnectionResetError):
+                return
             except Exception as exc:
                 return self._error(exc, 500)
 
@@ -302,6 +308,8 @@ def make_handler(app: App):
                     app.save_memory()
                     return self._json({"written": paths})
                 return self._send(404, b"not found", "text/plain")
+            except (BrokenPipeError, ConnectionResetError):
+                return      # the page went away before the answer: nothing to tell
             except Exception as exc:
                 log(f"{url.path}: {exc}", "error")
                 return self._error(exc)

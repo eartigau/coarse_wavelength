@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>coarsewave</title>
   <link rel="stylesheet" href="/static/app.css">
+  <link rel="icon" href="data:,">
 </head>
 <body>
   <header class="topbar">
@@ -13,15 +14,25 @@
     <span class="grow"></span>
     <span id="status" class="pill idle">idle</span>
     <span id="version" class="mono muted small"></span>
-    <button id="help_open" class="helpbtn" title="step-by-step guide (key ?)">Help</button>
+    <button id="help_open" class="helpbtn" title="the full guide (key ?)">Help</button>
   </header>
-  <div id="guide" class="guide">
-    <span class="guide-steps">
-      <span class="gstep" data-step="1">1 folder</span><span class="gstep" data-step="2">2 profile</span><span class="gstep" data-step="3">3 solve</span><span class="gstep" data-step="4">4 check</span><span class="gstep" data-step="5">5 save</span>
-    </span>
-    <span id="guide_text" class="guide-text"></span>
-    <span id="guide_checks" class="guide-checks"></span>
-  </div>
+
+  <!-- the steps: one page each; Previous / Next walk through them -->
+  <nav id="stepper" class="stepper">
+    <button class="step" data-page="data"><span class="n">1</span>Data</button>
+    <button class="step" data-page="instrument"><span class="n">2</span>Instrument</button>
+    <button class="step" data-page="solve"><span class="n">3</span>Solve</button>
+    <button class="step" data-page="cavity"><span class="n">4</span>Cavity</button>
+    <button class="step" data-page="orders"><span class="n">5</span>Orders</button>
+    <button class="step" data-page="accuracy"><span class="n">6</span>Accuracy</button>
+    <button class="step" data-page="save"><span class="n">7</span>Save</button>
+    <span class="grow"></span>
+    <button class="step all" data-page="all" title="every plot of the fiber on one page">all panels</button>
+    <span class="sep"></span>
+    <button id="prev_page" title="previous page">&larr; Previous</button>
+    <button id="next_page" class="primary" title="next page">Next &rarr;</button>
+  </nav>
+
   <div id="help" class="help-overlay" hidden>
     <div class="help-frame">
       <div class="help-bar"><b>Guide</b><span class="grow"></span><button id="help_close" title="close (Esc)">Close</button></div>
@@ -46,95 +57,123 @@
     </div>
   </div>
 
-  <main class="grid">
-    <!-- inputs -->
-    <section class="card c12" id="setup">
-      <div class="row">
-        <span class="stepnum" title="step 1">1</span>
-        <label for="folder">Folder</label>
-        <input id="folder" type="text" class="grow mono" placeholder="folder with the e2ds/e2dsff HC and FP files">
-        <button id="browse" title="choose the folder in a dialog; it is then scanned">Browse&hellip;</button>
-        <button id="scan">Scan</button>
-        <span id="instr" class="mono muted"></span>
+  <main id="main" class="grid" data-page="data">
+    <!-- the story of the page: what it is for, what the data say, what to do -->
+    <section class="card c12 story" id="story">
+      <div class="story-head">
+        <h2 id="story_title"></h2>
+        <span id="fiberbar" class="fiberbar"><span class="muted small">fiber</span><span id="tabs" class="tabs"></span></span>
       </div>
-      <div class="row">
-        <span class="stepnum" title="step 2">2</span>
-        <label for="profile">Profile</label>
-        <select id="profile"></select>
-        <label for="wave_first" title="central wavelength of the first extracted order (nm)">&lambda; first</label>
-        <input id="wave_first" type="number" step="any" class="num">
-        <label for="wave_last" title="central wavelength of the last extracted order (nm)">&lambda; last</label>
-        <input id="wave_last" type="number" step="any" class="num">
-        <label for="wave_tol" title="fractional tolerance on the central wavelength of any order">tol</label>
-        <input id="wave_tol" type="number" step="any" class="num s">
-        <label for="resolution" title="approximate resolving power; empty: 30 000 to 250 000 are tried">R</label>
-        <input id="resolution" type="number" step="any" class="num" placeholder="unknown">
-        <label title="prior range of the cavity D = 2nd (mm); empty: unknown">cavity mm</label>
-        <input id="cav_min" type="number" step="any" class="num s" placeholder="?">
-        <span class="muted">to</span>
-        <input id="cav_max" type="number" step="any" class="num s" placeholder="?">
-        <label>ions</label>
-        <span id="ions" class="chips"></span>
-        <label for="sign" title="direction of wavelength along x within an order; auto: from the FP period (echelle), checked by one probe of the other sign">sign</label>
-        <select id="sign"><option value="0">auto</option><option value="-1">&lambda; grows with x</option><option value="1">&lambda; falls with x</option></select>
-      </div>
-      <table id="fibers" class="tbl"></table>
-      <div class="row">
-        <span class="stepnum" title="step 3">3</span>
-        <button id="solve" class="primary">Solve</button>
-        <label class="chk" title="every fiber solved blind, instead of starting from the reference fiber's cavity"><input type="checkbox" id="independent"> each fiber blind</label>
-        <span class="sep"></span>
-        <span class="stepnum" title="step 5">5</span>
-        <label for="out">Output</label>
-        <input id="out" type="text" class="grow mono" placeholder="default: FOLDER/coarsewave_output">
-        <button id="save">Save products</button>
-      </div>
-      <div id="saved" class="saved mono small"></div>
+      <div id="story_text" class="story-text"></div>
+      <ul id="story_checks" class="story-checks"></ul>
+      <div class="story-foot"><span id="fsummary" class="mono small muted"></span><span class="grow"></span><span id="lastlog" class="mono small"></span></div>
     </section>
 
-    <!-- fiber tabs and summary -->
-    <section class="card c12" id="fibertabs">
-      <div class="row"><span class="stepnum" title="step 4: check each fiber">4</span><span id="tabs" class="tabs"></span><span id="fsummary" class="mono small"></span></div>
+    <!-- 1. data -->
+    <section class="card c12" id="c_data" data-pages="data">
+      <table class="form">
+        <tr>
+          <th>Folder</th>
+          <td class="ctl"><div class="row nowrap">
+            <input id="folder" type="text" class="grow mono" placeholder="folder with the e2ds/e2dsff HC and FP files">
+            <button id="browse" title="choose the folder in a dialog; it is then scanned">Browse&hellip;</button>
+            <button id="scan" title="read the headers of the files in this folder">Scan</button>
+          </div><div id="instr" class="mono small muted"></div></td>
+          <td class="desc">The folder that holds the <b>extracted</b> (e2ds or e2dsff) HC and FP files of every fiber. They are recognised from their headers (<code>DPRTYPE</code>, <code>FIBER</code>, <code>MJDMID</code>), whatever their names.</td>
+        </tr>
+        <tr>
+          <th>Fibers</th>
+          <td class="ctl"><table id="fibers" class="tbl"></table></td>
+          <td class="desc"><b>use</b>: the fibers to solve. <b>ref</b>: the fiber solved first, from scratch; the others start from its cavity (the same etalon feeds them all), so pick the one with the best lamp. <b>HC</b>, <b>FP</b>: the pair used, by default the FP closest in time to the HC; another can be picked in the menu. <b>&Delta;t</b>: hours between them.</td>
+        </tr>
+        <tr>
+          <th>Output</th>
+          <td class="ctl"><input id="out" type="text" class="grow mono" placeholder="default: FOLDER/coarsewave_output"></td>
+          <td class="desc">Where <b>Save</b> (page 7) writes the products. Empty: a <code>coarsewave_output</code> folder inside the data folder. Remembered for each data folder.</td>
+        </tr>
+      </table>
     </section>
 
-    <!-- cavity -->
-    <section class="card c5" id="c_cavity">
+    <!-- 2. instrument -->
+    <section class="card c12" id="c_instr" data-pages="instrument">
+      <table class="form params">
+        <tr class="hdr"><th>Setting</th><th>Value</th><th>What it is</th><th>If you do not know</th></tr>
+        <tr><th>Profile</th><td class="ctl"><select id="profile"></select></td>
+          <td class="desc">The instrument. Chosen from <code>INSTRUME</code> in the files; picking one fills the rows below with its values.</td>
+          <td class="desc"><b>custom</b> for a new instrument: then type its two wavelengths.</td></tr>
+        <tr><th>&lambda; first (nm)</th><td class="ctl"><input id="wave_first" type="number" step="any" class="num"></td>
+          <td class="desc">Wavelength at the <b>centre of the first order</b> of the file (row 0).</td>
+          <td class="desc">A guess within a few percent is enough.</td></tr>
+        <tr><th>&lambda; last (nm)</th><td class="ctl"><input id="wave_last" type="number" step="any" class="num"></td>
+          <td class="desc">Wavelength at the centre of the <b>last order</b>. The orders in between are taken evenly spaced in 1/&lambda; (an echelle's).</td>
+          <td class="desc">Same.</td></tr>
+        <tr><th>tol</th><td class="ctl"><input id="wave_tol" type="number" step="any" class="num s"></td>
+          <td class="desc">How far (fraction) the true centre of any order may be from that guess: 0.05 is 5 %.</td>
+          <td class="desc">0.10 if the two wavelengths are rough.</td></tr>
+        <tr><th>R</th><td class="ctl"><input id="resolution" type="number" step="any" class="num" placeholder="unknown"></td>
+          <td class="desc">Approximate resolving power. It only narrows the search for the cavity (the lamp lines' width in FP periods is m / R).</td>
+          <td class="desc"><b>Leave empty</b>: 30 000 to 250 000 are tried.</td></tr>
+        <tr><th>cavity (mm)</th><td class="ctl"><div class="row nowrap"><input id="cav_min" type="number" step="any" class="num s" placeholder="?"><span class="muted">to</span><input id="cav_max" type="number" step="any" class="num s" placeholder="?"></div></td>
+          <td class="desc">A range for the FP cavity D = 2nd (twice the etalon's optical gap).</td>
+          <td class="desc"><b>Leave empty</b> (the usual case): it is found from the data.</td></tr>
+        <tr><th>ions</th><td class="ctl"><span id="ions" class="chips"></span></td>
+          <td class="desc">Species of the U/Ne line list (Redman et al. 2011) matched to the lamp lines.</td>
+          <td class="desc">UI and UII.</td></tr>
+        <tr><th>sign</th><td class="ctl"><select id="sign"><option value="0">auto</option><option value="-1">&lambda; grows with x</option><option value="1">&lambda; falls with x</option></select></td>
+          <td class="desc">Does wavelength grow or fall along the pixels of an order?</td>
+          <td class="desc"><b>auto</b>: read from the FP (its period grows toward the red end of an echelle order) and checked.</td></tr>
+      </table>
+    </section>
+
+    <!-- 3. solve -->
+    <section class="card c12" id="c_solve" data-pages="solve">
+      <div class="row">
+        <button id="solve" class="primary big">Solve</button>
+        <label class="chk" title="every fiber solved from scratch, instead of from the reference fiber's cavity"><input type="checkbox" id="independent"> each fiber blind</label>
+        <span class="desc small">(slower; a check: every fiber then finds its own cavity, and they must agree)</span>
+      </div>
+      <div id="run_summary" class="run-summary"></div>
+      <div id="progress" class="progress"></div>
+    </section>
+
+    <!-- 4. cavity -->
+    <section class="card c5" id="c_cavity" data-pages="cavity all">
       <div class="head"><h3>Cavity search</h3>
-        <span class="help" title="Each probe order: significance of HC/catalog coincidences against the cavity D (all M tried). The sum over probes peaks at the cavity all orders share. Click a peak, then use it to re-solve from that cavity.">?</span>
+        <span class="help" title="Each probe order: significance of HC/catalog coincidences against the cavity D (every integer M tried). The sum over probes peaks at the cavity all orders share. Click a peak, then use it to solve again from that cavity.">?</span>
         <span class="grow"></span>
         <span id="cav_pick" class="mono small muted"></span>
-        <button id="cav_use" class="small" disabled>Use clicked cavity</button>
-        <button id="cav_auto" class="small">Automatic</button>
+        <button id="cav_use" class="small" disabled title="solve again from the cavity clicked in the plot">Use clicked cavity</button>
+        <button id="cav_auto" class="small" title="back to the program's choice">Automatic</button>
       </div>
       <div id="p_cavity"></div>
     </section>
-    <section class="card c7" id="c_dlam">
+    <section class="card c7" id="c_dlam" data-pages="cavity all">
       <div class="head"><h3>Cavity D(&lambda;)</h3>
-        <span class="help" title="Every matched HC line gives D = m &times; &lambda;(catalog). Top: those values and the polynomial fit (mm). Bottom: residuals in m/s, coloured by order. An order off by one FP order would sit about 20 km/s away.">?</span>
+        <span class="help" title="Every matched HC line gives D = m &times; &lambda;(catalog). Top: those values and the polynomial fit (mm). Bottom: residuals in m/s, coloured by order. An order off by one FP order would sit 12 to 30 km/s away.">?</span>
         <span class="grow"></span><span id="dlam_info" class="mono small muted"></span>
       </div>
       <div id="p_dlam"></div>
       <div id="p_dres"></div>
     </section>
 
-    <!-- orders -->
-    <section class="card c5" id="c_orders">
+    <!-- 5. orders -->
+    <section class="card c5" id="c_orders" data-pages="orders all">
       <div class="head"><h3>Orders</h3>
-        <span class="help" title="M: FP interference order of the first FP peak of the order (m = M + sign &times; k along the comb). source: how M was found (seed, pin, trend, link, cavity, ref, manual). z: significance of the order's own HC search. Click a row to inspect it; arrows &larr; &rarr; step through orders.">?</span>
+        <span class="help" title="p: echelle order number. M: FP interference order of the first FP peak of the order (m = M + sign &times; k along the comb). source: how M was found (seed, pin, trend, link, cavity, continuity, ref, manual). nb: offset (m/s) from what the neighbouring orders predict. z: significance of the order's own HC search. Click a row; arrows &larr; &rarr; step through orders.">?</span>
         <span class="grow"></span>
         <span class="legend"><i class="dot solved"></i>solved <i class="dot filled"></i>filled <i class="dot failed"></i>failed <i class="dot excluded"></i>excluded</span>
       </div>
       <div class="tblwrap"><table id="orders" class="tbl orders"></table></div>
     </section>
-    <section class="card c7" id="c_order">
+    <section class="card c7" id="c_order" data-pages="orders all">
       <div class="head"><h3 id="order_title">Order</h3>
-        <button id="prev" class="small" title="previous order">&larr;</button>
-        <button id="next" class="small" title="next order">&rarr;</button>
+        <button id="prev" class="small" title="previous order (&larr;)">&larr;</button>
+        <button id="next" class="small" title="next order (&rarr;)">&rarr;</button>
         <span class="grow"></span>
         <label class="chk small"><input type="checkbox" id="show_fp"> FP</label>
         <label class="chk small"><input type="checkbox" id="by_pixel"> pixels</label>
-        <button id="mminus" class="small" title="force M one lower and re-solve">M&minus;1</button>
-        <button id="mplus" class="small" title="force M one higher and re-solve">M+1</button>
+        <button id="mminus" class="small" title="force M one lower and solve again">M&minus;1</button>
+        <button id="mplus" class="small" title="force M one higher and solve again">M+1</button>
         <button id="mfree" class="small" title="let the solver choose M again">free M</button>
         <button id="exclude" class="small">exclude</button>
       </div>
@@ -145,16 +184,16 @@
         <div id="p_spike"></div>
       </div>
     </section>
-
-    <!-- integers and residuals -->
-    <section class="card c5" id="c_int">
+    <section class="card c5" id="c_int" data-pages="orders all">
       <div class="head"><h3>Integers</h3>
-        <span class="help" title="Top: FP order at the centre of each order (about D / &lambda;centre, smooth across orders). Bottom: its step between adjacent orders, FP orders per echelle order; an order with a wrong integer stands out by &plusmn;1. Squares: steps from HC lines shared by overlapping orders (links).">?</span>
+        <span class="help" title="Top: FP order at the centre of each order (about D / &lambda;centre, smooth across orders). Bottom: its step between adjacent orders, FP orders per echelle order; an order with a wrong integer stands out by &plusmn;1.">?</span>
       </div>
       <div id="p_mc"></div>
       <div id="p_dm"></div>
     </section>
-    <section class="card c7" id="c_res">
+
+    <!-- 6. accuracy -->
+    <section class="card c7" id="c_res" data-pages="accuracy all">
       <div class="head"><h3>HC residuals</h3>
         <span class="help" title="Every matched HC line against the final solution (m/s), coloured by order; below, the robust rms per order.">?</span>
         <span class="grow"></span><span id="res_info" class="mono small muted"></span>
@@ -162,9 +201,27 @@
       <div id="p_res"></div>
       <div id="p_rms"></div>
     </section>
+    <section class="card c5" id="c_nb" data-pages="accuracy all">
+      <div class="head"><h3>Orders against their neighbours</h3>
+        <span class="help" title="For each order, how far (m/s) its wavelengths sit from what the neighbouring orders predict (at a given pixel, wavelength &times; echelle order number changes smoothly from one order to the next). Independent of the order's own lamp lines. The first and last orders are predicted from one side only.">?</span>
+        <span class="grow"></span><span id="nb_info" class="mono small muted"></span>
+      </div>
+      <div id="p_nb"></div>
+    </section>
 
-    <!-- log -->
-    <section class="card c12" id="c_log">
+    <!-- 7. save -->
+    <section class="card c12" id="c_save" data-pages="save">
+      <div class="row">
+        <button id="save" class="primary big">Save products</button>
+        <span class="small">into <span id="out_show" class="mono"></span></span>
+        <a href="#data" class="small">change the folder (page 1)</a>
+      </div>
+      <div id="saved" class="saved mono small"></div>
+      <table id="products" class="tbl products"></table>
+    </section>
+
+    <!-- the log -->
+    <section class="card c12" id="c_log" data-pages="solve all">
       <div class="head"><h3>Log</h3><span class="grow"></span><span id="task" class="mono small muted"></span></div>
       <div class="log-wrap">
         <div id="log" class="log"></div>
