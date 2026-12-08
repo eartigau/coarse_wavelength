@@ -10,6 +10,8 @@ orders (an approximate resolving power, if given, makes the search faster).
 It comes with an interactive window (`coarsewave-gui`) and a command line
 (`coarsewave`). Tested on iLocater, NIRPS-HE, SPIP and SPIRou.
 
+![The coarsewave window on NIRPS-HE, fiber A solved blind, water-band order 44 selected](docs/gui_nirps.png)
+
 ## Install
 
 ```bash
@@ -217,6 +219,32 @@ without a resolving power. Notes on the disagreements with APERO:
   (pixels 57 to 1033 in order 44, 1810 to 4076 in order 45). Here they sit
   within 113 m/s of what their neighbours predict; APERO v0.7's are 1.6 to
   3.0 km/s away from what APERO's own neighbouring orders predict.
+
+## Diagnostics
+
+`scripts/fp_order_step.py` checks a solution with the continuity of the
+echelle: at a fixed pixel, the FP order `m(x, o) = M_o + s * kappa_o(x)`
+changes smoothly from one order to the next, so its step between consecutive
+orders follows a low-order polynomial in the order number; a wrong integer
+shows as a residual of +1 then -1. `kappa` comes from each order's own FP
+peaks, never from the comb extended from the neighbours. Where the HC file's
+header holds a solution (APERO's `WAVEnnnn` keys), it is checked the same
+way.
+
+```bash
+python scripts/fp_order_step.py ../nirps_he_v07 ../nirps_he_v08 --fiber B --x 2020 --out nirps_B
+```
+
+![FP order at pixel 2020, step between consecutive orders, NIRPS-HE fiber B](docs/fp_order_step_nirps_he_B.svg)
+
+NIRPS-HE fiber B ([PDF](docs/fp_order_step_nirps_he_B.pdf)): the step is
+165.50 to 165.55 FP orders, a quadratic in the order number leaves 0.0023
+(v07) and 0.0017 (v08) FP order rms, at most 0.012; degrees 3 and 4 do no
+better, a straight line leaves 0.021. The small wiggle left (about 0.005) is
+the same in v07, v08 and APERO's solution: the instrument's. APERO v0.7's
+header solution departs from the curve at the water band (-0.15 and +0.17 FP
+order, 2 to 3 km/s) and at the red end (+53.0, -53.0, +25.0, +23.0 FP orders
+between orders 70 and 74).
 
 ## Instrument profiles
 
