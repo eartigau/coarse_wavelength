@@ -1,6 +1,8 @@
-astropy
 numpy
 scipy
+astropy
 matplotlib
+pyyaml
+# the earlier script (coarse_wavelength.py) also needs
 tqdm
 pandas

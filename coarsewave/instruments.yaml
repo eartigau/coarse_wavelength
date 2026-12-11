@@ -1,0 +1,70 @@
+# What the solver needs to know of an instrument, and nothing about its
+# etalon: the cavity is found from the data.
+#
+#   match:       values of the INSTRUME header keyword that select this profile
+#   wave_first:  approximate central wavelength of the first extracted order (nm)
+#   wave_last:   approximate central wavelength of the last extracted order (nm)
+#   wave_tol:    fractional tolerance on the central wavelength of any order
+#                (orders in between follow 1/lambda linear in order number)
+#   resolution:  approximate resolving power (narrows the cavity search;
+#                null: any value from 30 000 to 250 000 is tried)
+#   cavity_mm:   optional [min, max] range of the cavity D = 2 n d (mm);
+#                null: unknown
+#   ions:        species of the U/Ne line list used (UI, UII, Ne, Ar)
+#
+# Values below were checked on APERO 0.7/0.8 e2dsff files of each instrument.
+
+iLocater:
+  match: [iLocater]
+  wave_first: 973
+  wave_last: 1309
+  wave_tol: 0.10
+  resolution: 190000
+  cavity_mm: null
+  ions: [UI, UII]
+
+NIRPS-HE:
+  match: [NIRPS]
+  wave_first: 972
+  wave_last: 1939
+  wave_tol: 0.05
+  resolution: 75000
+  cavity_mm: null
+  ions: [UI, UII]
+
+NIRPS-HA:
+  match: []
+  wave_first: 972
+  wave_last: 1939
+  wave_tol: 0.05
+  resolution: 88000
+  cavity_mm: null
+  ions: [UI, UII]
+
+SPIP:
+  match: [SPIP]
+  wave_first: 958
+  wave_last: 2395
+  wave_tol: 0.05
+  resolution: 70000
+  cavity_mm: null
+  ions: [UI, UII]
+
+SPIRou:
+  match: [SPIRou, SPIROU]
+  wave_first: 972
+  wave_last: 2475
+  wave_tol: 0.05
+  resolution: 70000
+  cavity_mm: null
+  ions: [UI, UII]
+
+# a starting point for anything else: set the two wavelengths
+custom:
+  match: []
+  wave_first: 1000
+  wave_last: 2000
+  wave_tol: 0.10
+  resolution: null
+  cavity_mm: null
+  ions: [UI, UII]

@@ -1,0 +1,303 @@
+<nav class="help-toc">
+  <div class="help-toc-title">Guide</div>
+  <a href="#h-start">What this does</a>
+  <a href="#h-data">1. Data</a>
+  <a href="#h-instrument">2. Instrument</a>
+  <a href="#h-solve">3. Solve</a>
+  <a href="#h-cavity">4. Cavity</a>
+  <a href="#h-orders">5. Orders</a>
+  <a href="#h-accuracy">6. Accuracy</a>
+  <a href="#h-save">7. Save</a>
+  <a href="#h-all">All panels</a>
+  <a href="#h-fix">When something is wrong</a>
+  <a href="#h-mouse">Mouse and keys</a>
+  <a href="#h-words">Words used here</a>
+  <a href="#h-how">How it works</a>
+</nav>
+
+<article class="help-body">
+
+<section id="h-start">
+  <h1>Getting a wavelength solution, step by step</h1>
+  <p class="lead">This window turns <b>one FP exposure and one HC exposure per fiber</b> into a
+  wavelength for every pixel of every order. You do <b>not</b> need to know the length of the
+  Fabry-Perot cavity: the program finds it. You only need to know, roughly, which wavelengths
+  your instrument covers.</p>
+  <div class="callout">
+    <b>You need:</b> a folder holding the extracted (e2ds or e2dsff) HC and FP files of each fiber,
+    as written by APERO. The program reads their headers to know which file is which
+    (<code>DPRTYPE</code> = <code>HCONE_HCONE</code> or <code>FP_FP</code>, <code>FIBER</code>, <code>MJDMID</code>).
+  </div>
+  <p>The window walks through <b>seven pages</b>, in the bar under the title:
+  <span class="stepnum">1</span> Data, <span class="stepnum">2</span> Instrument,
+  <span class="stepnum">3</span> Solve, <span class="stepnum">4</span> Cavity,
+  <span class="stepnum">5</span> Orders, <span class="stepnum">6</span> Accuracy,
+  <span class="stepnum">7</span> Save. <b>Next</b> and <b>Previous</b> (right of the bar) walk
+  through them; a page that cannot be used yet is greyed out (the pages after Solve need a
+  solution). Each page starts with a short <b>story</b>: what the page is for, what the data
+  say (a green &#10003; is fine, an orange ! is worth a look, a red &#10007; needs one), and what
+  to do, often as a button. This guide says the same in more words; <b>Help</b> opens it at the
+  page you are on.</p>
+</section>
+
+<section id="h-data">
+  <h2><span class="stepnum">1</span> Data: where are the calibration files?</h2>
+  <p>Everything here is set once. <a class="show" data-show="c_data">Show me</a></p>
+  <ol>
+    <li>Press <b>Browse&hellip;</b> and choose the folder: the system's folder dialog opens (on a
+      Mac, the Finder's), and the folder is then scanned at once. Where there is no such dialog
+      (for instance when the window is reached through an ssh tunnel), a list of folders opens
+      instead: click a folder to go into it (those holding FITS files are in bold, with their
+      count), then <b>Use this folder</b>. Or type the path and press <b>Scan</b> (or Enter).</li>
+    <li>Check the <b>Fibers</b> table: one row per fiber, with the HC and FP files the program
+      paired (the FP closest in time to the HC) and their time difference &Delta;t. Untick
+      <b>use</b> to leave a fiber out; pick another file in a menu to change a pair. <b>ref</b>
+      is the fiber solved first, from scratch: the others start from its cavity, so choose the
+      one with the best lamp (A by default).</li>
+    <li><b>Output</b>: where the products will be written; empty means a
+      <code>coarsewave_output</code> folder inside the data folder.</li>
+  </ol>
+  <div class="callout warn"><b>No row appears?</b> The folder holds no file whose header says
+  HC or FP. Check that these are extracted files (two-dimensional: orders &times; pixels) and that
+  <code>DPRTYPE</code> is set.</div>
+</section>
+
+<section id="h-instrument">
+  <h2><span class="stepnum">2</span> Instrument: what the program needs to know</h2>
+  <p>The <b>Profile</b> is chosen from the instrument; its values fill the rows. Each row says
+  what the setting is and what to put if you do not know it.
+  <a class="show" data-show="c_instr">Show me</a></p>
+  <table class="help-tbl">
+    <tr><th>Setting</th><th>What it is</th><th>If you do not know</th></tr>
+    <tr><td>&lambda; first</td><td>wavelength (nm) at the <b>centre of the first order</b> of the file (row 0)</td><td>a guess within a few percent is enough</td></tr>
+    <tr><td>&lambda; last</td><td>wavelength (nm) at the centre of the <b>last</b> order</td><td>same</td></tr>
+    <tr><td>tol</td><td>how far (fraction) the true centre of any order may be from the guess: 0.05 is 5&nbsp;%</td><td>0.10 if your two wavelengths are rough</td></tr>
+    <tr><td>R</td><td>approximate resolving power (only narrows the search)</td><td><b>leave empty</b>: 30&nbsp;000 to 250&nbsp;000 are tried</td></tr>
+    <tr><td>cavity (mm)</td><td>a range for the FP cavity D = 2nd, only if you know it</td><td><b>leave empty</b> (the usual case)</td></tr>
+    <tr><td>ions</td><td>species of the U/Ne line list used</td><td>keep UI and UII</td></tr>
+    <tr><td>sign</td><td>does wavelength grow or fall along the pixels of an order?</td><td>keep <b>auto</b> (read from the FP and checked)</td></tr>
+  </table>
+  <p>For a new instrument, choose the profile <b>custom</b> and type its two wavelengths.</p>
+</section>
+
+<section id="h-solve">
+  <h2><span class="stepnum">3</span> Solve</h2>
+  <ol>
+    <li>Press <b>Solve</b>. <a class="show" data-show="c_solve">Show me</a></li>
+    <li>One row per fiber shows its stages as they light up: FP peaks and lamp lines, sign, order
+      overlaps, cavity search, pinning each order, integers, cavity curve, continuity,
+      wavelengths. The <b>Log</b> below tells each step as it happens.
+      <a class="show" data-show="c_log">Show me</a></li>
+    <li>When it is done, the story gives a first verdict per fiber (orders confirmed, scatter,
+      agreement with the neighbouring orders); <b>look</b> opens that fiber.</li>
+  </ol>
+  <p>It takes from a few seconds to about a minute (most of it is the cavity search on the
+  reference fiber; the other fibers take one or two seconds each).</p>
+  <p class="small muted">Log colours: green, progress; blue, a number worth reading; orange,
+  something skipped or worth a look (the run goes on); red, why the run stopped.</p>
+  <p><b>each fiber blind</b>: tick it to solve every fiber on its own, without the reference
+  fiber's cavity. Slower, but a good check: all fibers see the same etalon, so their cavities
+  must agree (the log compares them at the end).</p>
+</section>
+
+<section id="h-cavity">
+  <h2><span class="stepnum">4</span> Cavity: did the program find the etalon?</h2>
+  <p>The fiber shown is picked in the tabs of the story (the pages 4 to 7 show one fiber at a
+  time).</p>
+  <h3>Cavity search (left) <a class="show" data-show="c_cavity">Show me</a></h3>
+  <p>Curves of significance against the cavity length, one per probe order (thin) and their sum
+  (dark). <b>Good:</b> <b>one sharp peak</b> standing well above everything else; the red line
+  marks it. <b>Doubtful:</b> two peaks of similar height: click the other one, then <b>Use
+  clicked cavity</b>; everything is solved again from it. Keep the one that solves more orders
+  with a smaller scatter; <b>Automatic</b> goes back to the program's choice. A fiber solved
+  from the reference fiber's cavity has no search of its own.</p>
+  <h3>Cavity D(&lambda;) (right) <a class="show" data-show="c_dlam">Show me</a></h3>
+  <p>Top: every matched lamp line gives a value of the cavity; the red curve is the fit. Bottom:
+  the residuals in m/s, coloured by order. <b>Good:</b> a smooth curve and residuals scattered
+  around zero (a few tens to a hundred m/s). <b>Bad:</b> a group of points (one order) sitting
+  apart by 12 to 30 km/s: that order has the wrong integer (page 5).</p>
+</section>
+
+<section id="h-orders">
+  <h2><span class="stepnum">5</span> Orders: does every order have the right integer?</h2>
+  <h3>The table <a class="show" data-show="c_orders">Show me</a></h3>
+  <p>One row per order; the dot gives its status:</p>
+  <ul>
+    <li><span class="dot solved"></span> <b>solved</b>: confirmed by its lamp lines;</li>
+    <li><span class="dot filled"></span> <b>filled</b>: too few lamp lines to confirm it; its
+      integer comes from the FP orders of its neighbours, good to about a thousandth of an FP
+      order, so its wavelengths are usually as good as the others'; only the lamp does not
+      check them;</li>
+    <li><span class="dot failed"></span> <b>failed</b>: no solution (no FP comb, no lines, or a
+      comb that does not follow its neighbours);</li>
+    <li><span class="dot excluded"></span> <b>excluded</b>: left out by you.</li>
+  </ul>
+  <p>Columns: <b>p</b> the echelle order number, <b>M</b> the integer found, <b>source</b> how it
+  was found (<i>continuity</i>: from the neighbouring orders), <b>&lambda; min/max</b> its range,
+  <b>FP</b> and <b>HC</b> the peaks and lines found, <b>match</b> the lamp lines matched to the
+  line list, <b>rms</b> their scatter (m/s), <b>nb</b> how far (m/s) the order's wavelengths
+  sit from what its neighbours predict (orange beyond 300 m/s), <b>z</b> how clearly the order
+  found itself (above 5 is clear). <b>Click a row</b> to look at that order.</p>
+  <h3>The order <a class="show" data-show="c_order">Show me</a></h3>
+  <ul>
+    <li><b>Spectrum</b> (top): the lamp against wavelength. The ticks along the top are the line
+      list, <span class="g">green</span> when a lamp line sits on them; the ticks along the
+      bottom are the lines found in the lamp, green if matched, red if not. <b>Good:</b> most
+      strong lamp lines have a green tick above them. Tick <b>FP</b> to overlay the FP,
+      <b>pixels</b> to see the order against pixels.</li>
+    <li><b>Residuals</b> (bottom left): the matched lines along the order, in m/s. <b>Good:</b>
+      flat, around zero.</li>
+    <li><b>Integer spike</b> (bottom right): lines matched for each possible integer M.
+      <b>Good:</b> one spike, and the green line (the integer kept) on it.</li>
+  </ul>
+  <p>Step through the orders with &larr; &rarr; (buttons or keys). <b>M&minus;1</b> and
+  <b>M+1</b> force an integer and solve again; <b>free M</b> undoes it; <b>exclude</b> leaves
+  the order out, <b>include</b> brings it back.</p>
+  <h3>Integers (bottom) <a class="show" data-show="c_int">Show me</a></h3>
+  <p>Top: the FP interference order at the centre of each order, a smooth line. Bottom: how much
+  it changes from one order to the next. <b>Good:</b> a smooth curve. <b>Bad:</b> a point
+  jumping by about &plusmn;1 off it: an order with the wrong integer. The program checks this
+  itself, along the whole order, and corrects an integer off by one (the log says so).</p>
+  <p>The story lists the orders <b>worth a look</b> (large scatter, far from their neighbours,
+  disagreeing candidates, corrected integers): click an order number to open it.</p>
+</section>
+
+<section id="h-accuracy">
+  <h2><span class="stepnum">6</span> Accuracy: how good is it?</h2>
+  <h3>HC residuals (left) <a class="show" data-show="c_res">Show me</a></h3>
+  <p>All matched lamp lines of all orders (top) and the scatter of each order (bottom; orange
+  bars are filled orders). <b>Good:</b> a few tens to about 150 m/s, centred on zero.</p>
+  <h3>Orders against their neighbours (right) <a class="show" data-show="c_nb">Show me</a></h3>
+  <p>For each order, how far its wavelengths sit from what its neighbouring orders predict: at a
+  given pixel, wavelength &times; echelle order number changes smoothly from one order to the
+  next (the grating equation), so an order is predicted from its neighbours to about 10 m/s.
+  This does not use the order's own lamp lines. <b>Good:</b> within about &plusmn;100 m/s; the
+  orange lines mark &plusmn;300 m/s. The first and last orders are predicted from one side
+  only: there a few hundred m/s can be normal.</p>
+</section>
+
+<section id="h-save">
+  <h2><span class="stepnum">7</span> Save</h2>
+  <p>Press <b>Save products</b>; the files written are listed below, as links. They go to the
+  <b>Output</b> folder of page 1. <a class="show" data-show="c_save">Show me</a></p>
+  <table class="help-tbl">
+    <tr><th>File</th><th>What it holds</th></tr>
+    <tr><td><code>&lt;instrument&gt;_&lt;fiber&gt;_wavesol.fits</code></td><td>the wavelength (nm, vacuum) of every pixel, orders &times; pixels,
+      with APERO's <code>WAVEnnnn</code> Chebyshev coefficients in the header; tables of the
+      orders (status, integer, echelle order, scatter, offset from the neighbours), of every FP
+      peak (its interference order and wavelength) and of every matched lamp line (its
+      residual)</td></tr>
+    <tr><td><code>cavity_length_ll_fit.dat</code></td><td>the cavity, in APERO's format (d = D/2 in nm against wavelength in nm,
+      polynomial, highest power first)</td></tr>
+    <tr><td><code>summary.json</code></td><td>numbers of the run: orders, lines, scatter, cavity, files used</td></tr>
+    <tr><td><code>&lt;instrument&gt;_wavesol_figures.pdf</code></td><td>the main plots of each fiber</td></tr>
+  </table>
+</section>
+
+<section id="h-all">
+  <h2>All panels</h2>
+  <p>The button at the right of the bar shows every plot of the fiber on one page, with the
+  log: for those who know them. Nothing there is not on the numbered pages.</p>
+</section>
+
+<section id="h-fix">
+  <h2>When something is wrong</h2>
+  <table class="help-tbl recipes">
+    <tr><th>You see</th><th>Do</th></tr>
+    <tr><td>Few orders solved, or none; or the run stopped</td>
+      <td>Check &lambda; first and &lambda; last on page 2 (the centres of the first and last rows of the
+      file, in nm); raise <b>tol</b> to 0.10; empty <b>R</b>; then solve again (the story of page 3
+      offers these as buttons). If the log warns about the sign, try the other <b>sign</b>.</td></tr>
+    <tr><td>Two peaks in the cavity search, or the wrong one taken</td>
+      <td>On page 4, click the other peak, then <b>Use clicked cavity</b>. Compare the number of
+      solved orders and the scatter; keep the better one. <b>Automatic</b> goes back.
+      <a class="show" data-show="c_cavity">Show me</a></td></tr>
+    <tr><td>One order apart in the D(&lambda;) residuals or in the integer steps; an order with a
+      large scatter; its spike not under the green line</td>
+      <td>On page 5, open the order and press <b>M&minus;1</b> or <b>M+1</b>. Better if its scatter drops and
+      its lines turn green; otherwise press <b>free M</b> to undo.
+      <a class="show" data-show="c_order">Show me</a></td></tr>
+    <tr><td>An order with a large <b>nb</b> (orange, beyond 300 m/s)</td>
+      <td>Its wavelengths are not where its neighbours put them. Open it: few or badly matched
+      lamp lines (large scatter) mean its own solution is weak; a jump of 12 to 30 km/s means a
+      wrong integer. On the first or last order, a few hundred m/s can come from the prediction
+      itself (one side only).</td></tr>
+    <tr><td>Orders filled (orange)</td>
+      <td>Usually orders with little light (for NIRPS, the one or two orders around 1.38 &micro;m
+      absorbed by water in the fibers). Their integers come from the neighbouring orders, and
+      where their FP fades out the FP of the neighbours carries on; nothing to do unless their
+      <b>nb</b> is large.</td></tr>
+    <tr><td>An order that is plainly bad (empty, saturated, no lines)</td>
+      <td>Open it and press <b>exclude</b>; <b>include</b> brings it back.</td></tr>
+    <tr><td>One fiber worse than the others</td>
+      <td>On page 1, make the best fiber the <b>ref</b>; or tick <b>each fiber blind</b> on page 3 to compare.</td></tr>
+  </table>
+</section>
+
+<section id="h-mouse">
+  <h2>Mouse and keys</h2>
+  <table class="help-tbl">
+    <tr><td>Next, Previous</td><td>the next or previous page (right of the bar); click a page in the bar to go straight to it; the browser's back button works too</td></tr>
+    <tr><td>drag a box</td><td>zoom on it (hold shift: horizontally only)</td></tr>
+    <tr><td>mouse wheel</td><td>zoom horizontally around the pointer (hold alt: vertically)</td></tr>
+    <tr><td>double click</td><td>see everything again</td></tr>
+    <tr><td>hover</td><td>the nearest point is read out at the top right of the plot</td></tr>
+    <tr><td>click</td><td>on a point: opens its order; in the cavity search: picks a cavity</td></tr>
+    <tr><td>&larr; &rarr;</td><td>previous / next order (pages 5 and all panels)</td></tr>
+    <tr><td>?</td><td>this guide, at the page you are on; Esc closes it</td></tr>
+    <tr><td>log arrows</td><td>&uarr; to the top (the log stops following), &darr; to the bottom (it follows again)</td></tr>
+  </table>
+</section>
+
+<section id="h-words">
+  <h2>Words used here</h2>
+  <dl class="help-dl">
+    <dt>FP</dt><dd>Fabry-Perot etalon: a comb of evenly spaced peaks. Peak number m sits at
+      &lambda; = D / m.</dd>
+    <dt>HC</dt><dd>hollow-cathode lamp (uranium-neon): emission lines of known wavelength
+      (Redman et al. 2011 line list, vacuum).</dd>
+    <dt>cavity D</dt><dd>the optical length 2nd of the etalon (about 15 to 25 mm here); it
+      changes slowly with wavelength, D(&lambda;).</dd>
+    <dt>m, M</dt><dd>m: the interference order of an FP peak (about 10&nbsp;000 to 25&nbsp;000).
+      M: m of the first FP peak of an order; along the order, m = M + sign &times; k.</dd>
+    <dt>k</dt><dd>the count of FP peaks along an order (0, 1, 2...).</dd>
+    <dt>sign</dt><dd>&minus;1 when wavelength grows with pixel number (then m decreases).</dd>
+    <dt>probe</dt><dd>an order used for the first, wide search of the cavity.</dd>
+    <dt>z</dt><dd>how far a result stands above chance, in units of the scatter of the
+      alternatives; above 5 is clear.</dd>
+    <dt>spike</dt><dd>lines matched for each integer M with the cavity held fixed: the right M
+      stands out, its neighbours move the whole order by one FP period.</dd>
+    <dt>overlap / link</dt><dd>adjacent orders that share some wavelengths: the same lamp lines
+      appear in both, which ties their integers.</dd>
+    <dt>ref fiber</dt><dd>the fiber solved first; the others start from its cavity.</dd>
+    <dt>filled</dt><dd>an order without enough lamp lines: its integer comes from the FP orders
+      of its neighbours.</dd>
+    <dt>p</dt><dd>the echelle order number (the grating's), found as the one that makes the
+      wavelengths smoothest from order to order.</dd>
+    <dt>continuity, nb</dt><dd>an echelle's wavelengths at a given pixel change smoothly from one
+      order to the next, and so do the FP orders: each order is compared with what its
+      neighbours predict (nb, in m/s).</dd>
+  </dl>
+</section>
+
+<section id="h-how">
+  <h2>How it works, in six lines</h2>
+  <ol>
+    <li>In each order the FP peaks are counted: this fixes the shape of the wavelength scale of
+      the order, up to two numbers (its integer M and the cavity D).</li>
+    <li>On a few orders, every possible M is tried and the lamp lines vote for the cavity; the
+      cavity all orders agree on wins.</li>
+    <li>With that cavity, each order is pinned on its lamp lines.</li>
+    <li>The integers M are set order by order so that the cavity stays smooth with wavelength:
+      a wrong integer would move it by a whole FP period.</li>
+    <li>All lamp lines then give the cavity D(&lambda;), which gives every FP peak its
+      wavelength, and each order a smooth wavelength solution.</li>
+    <li>Each order is compared with its neighbours (at a given pixel, the FP order and the
+      wavelength change smoothly from one order to the next): this corrects a wrong integer,
+      gives orders without lamp lines their integer, and carries the FP over the parts of an
+      order where it is too faint.</li>
+  </ol>
+  <p class="small muted">Details and references: README.md of the coarse_wavelength repository.</p>
+</section>
+
+</article>
